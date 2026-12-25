@@ -7,7 +7,7 @@ section: "Progression"
 
 ## Top-10 Warchest Payouts
 
-When a realm closes, the top **10 positive-scoring clans** earn warchests automatically. Every member on the clan's **final roster** receives the full payout — even offline.
+When a realm closes, the top **10 positive-scoring clans** earn warchests automatically. Every member on the clan's **final roster** receives the full payout — even offline. Active standings, concluded campaign records, and all-time medal tallies are published in the [Hall of Realms](/realms/), and realm maps can be inspected in the [Realm Atlas](/atlas/).
 
 | Final Place | Legendary | Rare | Uncommon | Common | Total Chests |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -91,3 +91,5 @@ Open **WARDROBE** from the Menu or Ledger to browse and equip account-wide unloc
 - **Wardrobe categories:** **Head**, **Body**, **Gloves**, **Legs**, **Capes**, **Pets** *(coming soon)*, **Titles**
 - **Equippable cosmetic slots:** **Cape** (Capes), **Gloves** (Gloves), **Hat** (Head), **Overpants** (Legs), **Overtop** (Body)
 - **Player titles:** **161 titles** spanning five quality tiers (19 Common, 38 Uncommon, 48 Rare, 43 Epic, 13 Legendary), displayed in chat and on nameplates.
+
+See also: [Clans & Social](/wiki/clans-and-social/) and [Getting Started](/wiki/getting-started/).

@@ -7,6 +7,10 @@ section: "Warfare"
 
 ## Training Units
 
+![Five tier 4 clan combat units in formation: an armoured Brute with a steel battleaxe, an Archer drawing an iron bow, a plate-armoured Warrior with a steel sword, a robed Mage with a staff and a Squire carrying a spear.](/img/showcase-clan-warband.webp)
+
+*Tier 4 clan units: Brute, Archer, Warrior, Mage and Squire.*
+
 Combat units train at the stronghold **Barracks** (queue cap **10**); caravans train at the **Workshop** (queue cap **5**). Queued training cannot be cancelled manually, but demolishing the building refunds queued entries. Units do not regenerate health on their own — **Squire** bandages are the only healing in combat.
 
 | Unit | Unlock | Default Cost | Training (speed 1) | Role |
@@ -46,12 +50,19 @@ Units leave a settlement only inside a **party** (up to **30 units**, combat tro
 
 ## Field Battles & Sieges
 
+![A tiered hillside settlement with white limestone walls, a siege trebuchet, copper-domed barracks, a limestone Town Hall keep, a watchtower spire, a windmill and thatched cottages.](/img/showcase-eastwatch-keep.webp)
+
+*Eastwatch: a multi-tiered fortress town set into a hillside above the river crossing.*
+
 - **Field battles:** Trigger automatically when rival combat parties meet in open ground (within **16 blocks**). Melee forms the front line while Archers and Mages fire from behind. Parties sheltering inside a settlement do not trigger field battles.
 - **Starting a siege:** Arriving at a rival settlement with at least one real combat unit (Warrior, Archer, Mage, or Brute) begins a siege. Gates lock, defenders inside cannot leave, and construction/repairs/guard changes pause.
-- **Breaching defences:** Attackers must break through gates or walls (Brutes excel at gate breaching). Multiple clans may join a siege, and every clan fights every other clan present.
+- **Breaching defences & merlon cover:** Attackers must break through gates or walls (Brutes excel at gate breaching). Posted ranged defenders (**Archers** and **Mages**) on walled battlements automatically tuck behind adjacent merlons while charging shots and peek out through embrasure gaps to fire. Multiple clans may join a siege, and every clan fights every other clan present.
+- **Live Siege HUD:** While a siege is underway, an on-screen Siege HUD tracks attackers in the zone and en route, living defenders, gate and wall breaches, lowest intact gate/wall HP, banner capture hold progress, and the stall/lapse timer.
 - **Winning a siege:**
   - **Attackers win** by clearing all reachable living defenders (and rival attackers) and holding the settlement banner uncontested within **3 blocks for 12 seconds** (minimum **10 seconds** real time at any realm speed).
   - **Defenders win** if every combat attacker is defeated, if no committed attacker stays near the siege zone, or if attackers go **10 minutes** (real time) without killing a defender, advancing banner capture, or dealing at least **10% fortification section damage**.
 - **Consequences:**
   - **Outpost capture:** Ownership of the outpost, its standing buildings, upgrades, and connected roads transfers to the victor.
   - **Stronghold conquest:** The victor plunders **30%** of the loser's stored stronghold resources, and the stronghold plus all its buildings are razed. The defeated clan keeps its outposts and must place a new stronghold.
+
+See also: [Settlements & Buildings](/wiki/settlements-and-buildings/) and [Controls & Menus](/wiki/controls-and-menus/).

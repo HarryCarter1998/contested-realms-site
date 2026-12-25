@@ -16,6 +16,10 @@ Every clan builds one **Stronghold** (its main capital) and can expand with **Ou
 
 ## Settlement Tiers
 
+![A tier 3 Town Hall with a red clay tile roof, timber belfry and stone arches, with a crimson clan stronghold banner planted in its cobbled forecourt.](/img/pillar-claim-stronghold.webp)
+
+*A Town-tier stronghold courtyard with its clan banner and Town Hall.*
+
 Both strongholds and outposts advance from **Encampment (1)** → **Village (2)** → **Town (3)** → **City (4)**. Higher tiers unlock stronger unit types, higher building-upgrade levels, fortification tiers, and road upgrades. A **Territory Tier Upgrade Writ** covers one tier step for free.
 
 | Upgrade | Default Cost | Duration (speed 1) |
@@ -30,7 +34,8 @@ Buildings require frontage beside your banner's plaza or a paved street.
 
 - Draw **5-block-wide** streets (**5 to 80 blocks** long) north–south or east–west using **Build Mode → Tools → Streets** anywhere inside your **400-block** harvest radius.
 - Base cost is **5 wood, 5 metal, 5 crops, 5 meat** per 5×5 street cell inside the core area, scaling outward by **+20% per ring** (+2% per ring²).
-- **Street Details** cycles decorative non-blocking props (**Mixed**, **Garden**, **Market**, **Clear**) that yield automatically whenever you place structures.
+- **Street Details:** Cycles decorative non-blocking props (**Mixed**, **Garden**, **Market**, **Clear**) that yield automatically whenever you place structures.
+- **Night lighting & daytime residents:** Tiered street lamps automatically line straight street stretches (every 10 blocks, staggered on opposite kerbs) and light settlements at night. During peacetime daylight, ambient settlement residents stroll between finished building doorways and the plaza (clearing out at night or under siege).
 
 ## Physical Clan Builders & Construction
 
@@ -43,6 +48,10 @@ Construction is carried out by physical **Clan Builders** owned by the clan and 
 - **Move tool** relocates a finished building within the same settlement for free while keeping upgrades and queues. **Deconstruct** refunds **90%** of spent materials.
 
 ## Buildings & Default Costs
+
+![A tier 4 City Town Hall with a three-arch limestone portico and verdigris cupola standing beside a stocked limestone Market pavilion on a marble plaza.](/img/showcase-town-hall-market.webp)
+
+*A City-tier Town Hall and Market square on marble paving.*
 
 | Building | Allowed At | Purpose | Default Cost |
 | --- | --- | --- | --- |
@@ -84,6 +93,10 @@ Each upgradeable building locks to the **first branch** you choose; build a seco
 
 ## Fortifications, Gatehouses & Garrisons
 
+![A tier 3 stone curtain wall, double-timber gatehouse and two corner towers lit by iron lanterns, with clan archers and warriors posted behind the merlons.](/img/pillar-besiege-gatehouse.webp)
+
+*A Curtain Wall, fortified gatehouse and corner towers manned by posted defenders.*
+
 Unlocked once a settlement reaches **Tier 2 (Village)**.
 
 | Piece | Default Base Cost (Level 1) | Build Time (speed 1) |
@@ -111,5 +124,8 @@ Unlocked once a settlement reaches **Tier 2 (Village)**.
 | 2 | Reinforced Gatehouse | 165 wood, 135 metal | 720 HP; tougher doors & reinforced embrasures |
 | 3 | Portcullis Gatehouse | 275 wood, 225 metal | 960 HP; heavy iron portcullis & fortified flank chambers |
 
+- **Curtain walls & merlon cover:** Curtain walls build symmetrically with open, enclosed, or dividing ring finishing. Posted ranged defenders (**Archers** and **Mages**) on walled battlements automatically tuck behind adjacent merlons while charging shots and step out to the embrasure gap to fire.
 - **Posting guards:** Use **Build Mode → Tools → Post guards** to assign units to wall bays (cap 1), gatehouse chambers (cap 2 ranged/support), towers (cap 4), or courtyard pads (up to 4 mobile defenders). Hold **Shift** to multi-select, press **R** to select a full wall row or all courtyard pads, or use **Auto-fill walls** / **Recall guards** on the banner's **Manage** tab.
 - **Repairs:** Aim at damaged fortifications with **Build Mode → Tools → Repair** once the siege ends.
+
+See also: [Economy & Caravans](/wiki/economy-and-caravans/) and [Armies & Sieges](/wiki/armies-and-sieges/).

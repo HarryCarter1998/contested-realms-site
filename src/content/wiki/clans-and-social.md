@@ -19,15 +19,18 @@ A clan runs one shared empire together in a realm. Score, storage, builders, tro
 ### Clan Board & Relations
 
 - **Clan Board (`MY CLAN → BOARD`):** Shared team noticeboard where any member can post priorities, claim duties (architect, scout, commander), or edit/clear old notes.
-- **Relations (`MY CLAN → RELATIONS`):** Owners can label other clans **Ally**, **Neutral**, or **Enemy**. Labels are one-way visual markers (for nameplates and the **Mine + Allies** harvest ring filter); they do not prevent combat or share resources.
+- **Relations (`MY CLAN → RELATIONS`):** Owners can label other clans **Ally**, **Neutral**, or **Enemy**. Labels are one-way visual markers — they colour overhead nameplates and the realm map player list (**green** for your clan, **blue** for allies, **yellow** for neutral clans, **red** for enemies) and drive the **Mine + Allies** harvest ring filter, but do not prevent combat or share resources.
 
 ## Chat, Friends & Privacy
 
 - **Chat channels:** Switch between **Local** (within **60 blocks**), **Clan** (your clan in this realm), and **Global** (server-wide) under **Preferences → Chat Channel**. Your choice persists across reconnects.
 - **Friends (`FRIENDS` tab in Menu or Ledger):** Account-wide friends list across all realms. Add friends by username or from any player's **Bio**, see online status and current realm (when permitted), send private messages, or invite friends to your clan.
 - **Privacy (`Preferences → Friends & Privacy`):** Independently toggle incoming **Friend Requests** (**Open** / **Off**) and **Online & Realm Status** (**Visible** / **Hidden**).
+- **Player Bios & Portraits (`MY BIO` or click a player):** View a player's streamed portrait, editable About Me note, podium medal rack, and lifetime campaign stats, or jump straight to Wardrobe **Titles** to swap your equipped title.
 - **Blocking (`Preferences → Blocked Players` or Bio → Block):** Hides chat from that player, blocks friend requests, and severs any existing friendship in both directions.
 
 ## Computer-Run (NPC) Clans
 
 Realms may include computer-run clans that play by the same economic, building, caravan, and combat rules as human clans. They expand, fortify, haul resources, target high-value rivals, and hold grudges against clans that raid them. You cannot trade or negotiate with NPC clans.
+
+See also: [Settlements & Buildings](/wiki/settlements-and-buildings/) and [Realms & Rewards](/wiki/realms-and-rewards/).

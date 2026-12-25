@@ -19,6 +19,10 @@ section: "Gameplay"
 - **Stronghold storage** has no practical cap and counts toward **Score** immediately.
 - **Outpost storage** starts at **250 of each resource** (+150 per Warehouse level, +400 during Emergency Storage). Outpost goods count for score only once a caravan delivers them to your stronghold.
 
+![A tier 4 City Warehouse built of pale limestone with crow-stepped gables, a slate roof, a verdigris cupola with gilt finial, a gantry crane and a stocked forecourt.](/img/pillar-build-warehouse.webp)
+
+*A City-tier Warehouse with upgrade stock, timber crane and covered cart.*
+
 ## Market Conversion
 
 Build up to four **Markets** at your stronghold (one per target resource) and speak to each **Merchant** to lock its target resource:
@@ -35,6 +39,10 @@ Build up to four **Markets** at your stronghold (one per target resource) and sp
 
 ## Caravans
 
+![A level 3 caravan pulled by a harnessed coach horse with a seated driver and an open red-roofed timber wagon loaded with timber and metal cargo.](/img/showcase-caravan-wagon.webp)
+
+*A level 3 caravan hauling timber and metal between settlements.*
+
 - Built at the stronghold **Workshop** (45 wood, 90 crops, 30 meat, 2 hours at speed 1, queue cap 5).
 - Base capacity is **400 goods**, plus **200 per Stables Capacity level** (up to **1,200**).
 - Move a caravan's party into an outpost, press **F** on the caravan to load cargo (or enable **Auto-Haul** on the Party page to shuttle automatically), and send it to your stronghold where cargo unloads on arrival.
@@ -45,7 +53,7 @@ Build up to four **Markets** at your stronghold (one per target resource) and sp
 ### Roads
 
 - Plan roads on the world map by right-clicking your origin settlement (**Plan road from here**) and your destination settlement (**Road to here**), then **Confirm road**.
-- Maximum length: **1,200 blocks**. Roads speed up travel for everyone walking on them (enemies included) on trips longer than **48 blocks**.
+- Maximum length: **1,200 blocks**. Roads speed up travel for everyone walking on them (enemies included) on trips longer than **48 blocks**, and carry tiered roadside lamps and markers along the route.
 - Base build cost: **4 wood, 3 metal per 10 blocks** (~1 hour per 100 blocks at speed 1) for **+25% speed**.
 - Individual road upgrades require both linked settlements to match the next tier:
 
@@ -65,3 +73,5 @@ Build up to four **Markets** at your stronghold (one per target resource) and sp
 
 - **Score:** Cumulative total of all resources ever delivered to your stronghold. Never decreases; decides final Top-10 standings.
 - **Power:** Resources delivered to your stronghold over the trailing **24 hours** (speed 1), showing current momentum.
+
+See also: [Settlements & Buildings](/wiki/settlements-and-buildings/) and [Armies & Sieges](/wiki/armies-and-sieges/).

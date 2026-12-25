@@ -22,7 +22,9 @@ Players do not fight each other directly and cannot hurt clan units. Battles are
 | [Armies & Sieges](/wiki/armies-and-sieges/) | Training units, parties, march costs, local orders vs military Ravens, Watchtower scouting, battles, and sieges |
 | [Realms & Rewards](/wiki/realms-and-rewards/) | Seasonal finishes, Top-10 warchest payouts, writs, campaign achievements, Wardrobe, and titles |
 | [Controls & Menus](/wiki/controls-and-menus/) | Keybinds, Build Mode camera, Main Menu, Ledger tabs, preferences, and HUD |
-| [Changelog & News](/wiki/changelog/) | Release notes (through v0.6.0), development updates, and roadmap |
+| [Changelog & News](/wiki/changelog/) | Release notes (through v0.6.0), December 2026 development updates, and news archive |
+
+You can also browse territory layouts in the [Realm Atlas](/atlas/) and follow standings and past campaigns in the [Hall of Realms](/realms/).
 
 ## On the Roadmap
 
