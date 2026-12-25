@@ -13,4 +13,14 @@ const news = defineCollection({
   }),
 });
 
-export const collections = { news };
+const wiki = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/wiki' }),
+  schema: z.object({
+    title: z.string(),
+    description: z.string(),
+    order: z.number(),
+    section: z.string(),
+  }),
+});
+
+export const collections = { news, wiki };

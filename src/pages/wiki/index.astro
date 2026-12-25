@@ -1,0 +1,11 @@
+---
+import { getEntry } from 'astro:content';
+import WikiLayout from '../../components/WikiLayout.astro';
+
+const entry = await getEntry('wiki', 'index');
+if (!entry) {
+  throw new Error('Missing src/content/wiki/index.md');
+}
+---
+
+<WikiLayout entry={entry} />

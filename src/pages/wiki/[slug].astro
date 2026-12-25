@@ -1,0 +1,20 @@
+---
+import { getCollection } from 'astro:content';
+import type { CollectionEntry } from 'astro:content';
+import WikiLayout from '../../components/WikiLayout.astro';
+
+export async function getStaticPaths() {
+  const pages = await getCollection('wiki');
+  return pages
+    .filter((p) => p.id !== 'index')
+    .map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+
+interface Props {
+  entry: CollectionEntry<'wiki'>;
+}
+
+const { entry } = Astro.props;
+---
+
+<WikiLayout entry={entry} />

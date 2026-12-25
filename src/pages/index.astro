@@ -117,10 +117,9 @@ const primaryCta = site.downloadUrl
 
       <div class="btn-row">
         <a class="btn btn--primary" href="#play">Start playing</a>
-        {site.discordInvite ? (
+        <a class="btn" href="/wiki/">Read the handbook</a>
+        {site.discordInvite && (
           <a class="btn" href={site.discordInvite} rel="noopener">Join the Discord</a>
-        ) : (
-          <a class="btn" href="/news/">Read the news</a>
         )}
       </div>
 
@@ -287,6 +286,7 @@ const primaryCta = site.downloadUrl
           href={primaryCta.href}
           rel={primaryCta.external ? 'noopener' : undefined}
         >{primaryCta.label}</a>
+        <a class="btn" href="/wiki/">Read the handbook</a>
         {site.discordInvite && primaryCta.href !== site.discordInvite && (
           <a class="btn" href={site.discordInvite} rel="noopener">Join the Discord</a>
         )}

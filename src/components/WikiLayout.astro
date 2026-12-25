@@ -1,0 +1,156 @@
+---
+import { getCollection, render } from 'astro:content';
+import type { CollectionEntry } from 'astro:content';
+import Base from '../layouts/Base.astro';
+
+interface Props {
+  entry: CollectionEntry<'wiki'>;
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+
+const allPages = (await getCollection('wiki')).sort((a, b) => a.data.order - b.data.order);
+const sections: { name: string; pages: CollectionEntry<'wiki'>[] }[] = [];
+for (const page of allPages) {
+  let group = sections.find((s) => s.name === page.data.section);
+  if (!group) {
+    group = { name: page.data.section, pages: [] };
+    sections.push(group);
+  }
+  group.pages.push(page);
+}
+
+const pageHref = (id: string) => (id === 'index' ? '/wiki/' : `/wiki/${id}/`);
+const currentIdx = allPages.findIndex((p) => p.id === entry.id);
+const prev = currentIdx > 0 ? allPages[currentIdx - 1] : null;
+const next = currentIdx >= 0 && currentIdx < allPages.length - 1 ? allPages[currentIdx + 1] : null;
+
+const pageTitle = entry.id === 'index'
+  ? entry.data.title
+  : `${entry.data.title} — Handbook`;
+
+const searchIndex = allPages.map((p) => ({
+  title: p.data.title,
+  description: p.data.description,
+  section: p.data.section,
+  href: pageHref(p.id),
+  text: (p.body ?? '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^\s*\|?[\s:-]+(?:\|[\s:-]+)+\|?\s*$/gm, ' ')
+    .replace(/[#*_`|>\[\]()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim(),
+}));
+---
+
+<Base title={pageTitle} description={entry.data.description}>
+  <section class="section">
+    <div class="container wiki-shell">
+      <aside class="wiki-sidebar" aria-label="Handbook navigation">
+        <label class="wiki-search-label" for="wiki-search-input">Search handbook</label>
+        <input
+          id="wiki-search-input"
+          class="wiki-search"
+          type="search"
+          placeholder="Search units, buildings, sieges..."
+          autocomplete="off"
+        />
+
+        {sections.map((group) => (
+          <div class="wiki-group">
+            <p class="wiki-group__title">{group.name}</p>
+            <ul class="wiki-nav">
+              {group.pages.map((p) => (
+                <li>
+                  <a
+                    href={pageHref(p.id)}
+                    aria-current={p.id === entry.id ? 'page' : undefined}
+                  >
+                    {p.data.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </aside>
+
+      <article class="wiki-article">
+        <div id="wiki-search-results" class="wiki-search-results" hidden>
+          <p class="eyebrow" style="margin-bottom: 0;">Search results</p>
+          <ul id="wiki-search-list"></ul>
+        </div>
+
+        <p class="eyebrow">Handbook · {entry.data.section}</p>
+        <h1 class="post-title">{entry.data.title}</h1>
+        <p class="lede">{entry.data.description}</p>
+
+        <hr class="divider post-divider" />
+
+        <div class="prose">
+          <Content />
+        </div>
+
+        {(prev || next) && (
+          <nav class="wiki-pager" aria-label="Handbook pages">
+            {prev ? <a href={pageHref(prev.id)}>&larr; {prev.data.title}</a> : <span />}
+            {next ? <a href={pageHref(next.id)}>{next.data.title} &rarr;</a> : <span />}
+          </nav>
+        )}
+      </article>
+    </div>
+  </section>
+
+  <script define:vars={{ searchIndex }}>
+    const input = document.getElementById('wiki-search-input');
+    const box = document.getElementById('wiki-search-results');
+    const list = document.getElementById('wiki-search-list');
+    if (input && box && list) {
+      input.addEventListener('input', () => {
+        const q = input.value.trim().toLowerCase();
+        if (q.length < 2) {
+          box.hidden = true;
+          list.innerHTML = '';
+          return;
+        }
+        const terms = q.split(/\s+/).filter(Boolean);
+        const matches = searchIndex
+          .map((item) => {
+            const hay = `${item.title} ${item.description} ${item.text}`.toLowerCase();
+            if (!terms.every((t) => hay.includes(t))) return null;
+            const idx = item.text.toLowerCase().indexOf(terms[0]);
+            const snippet = idx >= 0
+              ? item.text.slice(Math.max(0, idx - 45), Math.min(item.text.length, idx + 110))
+              : item.description;
+            return { item, snippet };
+          })
+          .filter(Boolean);
+
+        list.innerHTML = '';
+        if (matches.length === 0) {
+          const li = document.createElement('li');
+          const span = document.createElement('span');
+          span.textContent = 'No handbook sections match that search.';
+          li.appendChild(span);
+          list.appendChild(li);
+        } else {
+          for (const { item, snippet } of matches) {
+            const li = document.createElement('li');
+            const a = document.createElement('a');
+            a.href = item.href;
+            const strong = document.createElement('strong');
+            strong.textContent = `${item.title} (${item.section})`;
+            const span = document.createElement('span');
+            span.textContent = `…${snippet}…`;
+            a.appendChild(strong);
+            a.appendChild(span);
+            li.appendChild(a);
+            list.appendChild(li);
+          }
+        }
+        box.hidden = false;
+      });
+    }
+  </script>
+</Base>
