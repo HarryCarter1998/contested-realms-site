@@ -8,20 +8,23 @@ const year = new Date().getFullYear();
 <footer class="site-footer">
   <div class="container site-footer__inner">
     <div class="site-footer__brand">
-      <div class="site-footer__mark">
+      <a class="site-footer__mark" href="/">
         <Crest size={26} />
         <span>{site.name}</span>
-      </div>
+      </a>
       <p>{site.tagline}.</p>
     </div>
 
-    <nav class="site-footer__links" aria-label="Elsewhere">
-      {site.downloadUrl && <a href={site.downloadUrl} rel="noopener">Download</a>}
-      {site.sourceUrl && <a href={site.sourceUrl} rel="noopener">Source</a>}
-      {site.discordInvite && <a href={site.discordInvite} rel="noopener">Discord</a>}
+    <nav class="site-footer__links" aria-label="Site links">
+      <a href="/">Home</a>
+      <a href="/atlas/">Atlas</a>
+      <a href="/realms/">Realms</a>
       <a href="/wiki/">Handbook</a>
       <a href="/news/">News</a>
       <a href="/rss.xml">RSS feed</a>
+      {site.downloadUrl && <a href={site.downloadUrl} rel="noopener">Download</a>}
+      {site.sourceUrl && <a href={site.sourceUrl} rel="noopener">Source</a>}
+      {site.discordInvite && <a href={site.discordInvite} rel="noopener">Discord</a>}
     </nav>
 
     <div class="site-footer__legal">
@@ -38,7 +41,8 @@ const year = new Date().getFullYear();
 <style>
   .site-footer {
     margin-top: clamp(3rem, 6vw, 5rem);
-    border-top: 1px solid var(--hairline);
+    border-top: 1px solid var(--edge);
+    background: linear-gradient(180deg, rgba(29, 20, 14, 0.65), var(--void));
     padding-block: 3rem 3.5rem;
     font-size: 0.88rem;
   }
@@ -54,9 +58,19 @@ const year = new Date().getFullYear();
     align-items: center;
     gap: 0.6rem;
     font-family: var(--font-display);
+    font-weight: 600;
     letter-spacing: 0.06em;
     color: var(--gold);
-    margin-bottom: 0.5rem;
+    text-decoration: none;
+    margin-bottom: 0.55rem;
+  }
+
+  .site-footer__mark :global(svg) {
+    flex: none;
+  }
+
+  .site-footer__mark:hover {
+    color: var(--gold-bright);
   }
 
   .site-footer__brand p {
@@ -67,7 +81,8 @@ const year = new Date().getFullYear();
 
   .site-footer__links {
     display: grid;
-    gap: 0.5rem;
+    grid-template-columns: repeat(2, minmax(0, max-content));
+    gap: 0.55rem 2rem;
     align-content: start;
   }
 
@@ -86,12 +101,13 @@ const year = new Date().getFullYear();
   }
 
   .site-footer__legal p {
-    margin: 0 0 0.6rem;
+    margin: 0 0 0.55rem;
   }
 
   .site-footer__legal .muted {
     max-width: 34ch;
     font-size: 0.8rem;
+    color: var(--gold-dim);
     line-height: 1.55;
   }
 

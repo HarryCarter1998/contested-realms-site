@@ -4,42 +4,83 @@ import type { CollectionEntry } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 
 export async function getStaticPaths() {
-  const posts = await getCollection('news', ({ data }) => !data.draft);
-  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+  const posts = (await getCollection('news', ({ data }) => !data.draft)).sort(
+    (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
+  );
+  return posts.map((post, idx) => ({
+    params: { slug: post.id },
+    props: {
+      post,
+      newer: idx > 0 ? posts[idx - 1] : null,
+      older: idx < posts.length - 1 ? posts[idx + 1] : null,
+    },
+  }));
 }
 
 interface Props {
   post: CollectionEntry<'news'>;
+  newer: CollectionEntry<'news'> | null;
+  older: CollectionEntry<'news'> | null;
 }
 
-const { post } = Astro.props;
+const { post, newer, older } = Astro.props;
 const { Content } = await render(post);
 
-const published = post.data.date.toLocaleDateString('en-GB', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
+const formatDate = (d: Date) =>
+  d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+const published = formatDate(post.data.date);
+const words = (post.body ?? '')
+  .replace(/[#*_`|>\[\]()]/g, ' ')
+  .trim()
+  .split(/\s+/)
+  .filter(Boolean).length;
+const readMinutes = Math.max(1, Math.round(words / 220));
+const tagSlug = post.data.tag.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 ---
 
 <Base title={post.data.title} description={post.data.summary} published={post.data.date}>
   <article class="section">
     <div class="container">
       <p class="eyebrow">
-        <a href="/news/" class="back-link">&larr; News</a>
+        <a href="/news/" class="back-link">&larr; Dispatches</a>
       </p>
       <h1 class="post-title">{post.data.title}</h1>
-      <p class="post-meta">
-        <time datetime={post.data.date.toISOString()}>{published}</time> · {post.data.tag}
-      </p>
-
-      <hr class="divider post-divider" />
-
-      <div class="prose">
-        <Content />
+      <div class="post-meta">
+        <span class={`tag tag--${tagSlug}`}>{post.data.tag}</span>
+        <time datetime={post.data.date.toISOString()}>{published}</time>
+        <span aria-hidden="true">·</span>
+        <span>{readMinutes} min read</span>
       </div>
 
       <hr class="divider post-divider" />
+
+      <div class="prose" id="dispatch-prose">
+        <Content />
+      </div>
+
+      {(newer || older) && (
+        <nav class="pager-grid" aria-label="Adjacent dispatches">
+          {newer ? (
+            <a class="pager-card" href={`/news/${newer.id}/`}>
+              <span class="pager-card__dir">&larr; Newer dispatch</span>
+              <span class="pager-card__title">{newer.data.title}</span>
+              <span class="pager-card__sub">{formatDate(newer.data.date)}</span>
+            </a>
+          ) : <span />}
+          {older ? (
+            <a class="pager-card pager-card--next" href={`/news/${older.id}/`}>
+              <span class="pager-card__dir">Older dispatch &rarr;</span>
+              <span class="pager-card__title">{older.data.title}</span>
+              <span class="pager-card__sub">{formatDate(older.data.date)}</span>
+            </a>
+          ) : <span />}
+        </nav>
+      )}
 
       <p class="post-foot">
         <a href="/news/">&larr; All news</a>
@@ -47,4 +88,20 @@ const published = post.data.date.toLocaleDateString('en-GB', {
       </p>
     </div>
   </article>
+
+  <script>
+    const prose = document.getElementById('dispatch-prose');
+    if (prose) {
+      for (const table of prose.querySelectorAll('table')) {
+        if (table.parentElement?.classList.contains('table-scroll')) continue;
+        const wrap = document.createElement('div');
+        wrap.className = 'table-scroll';
+        wrap.tabIndex = 0;
+        wrap.setAttribute('role', 'region');
+        wrap.setAttribute('aria-label', 'Scrollable data table');
+        table.parentNode?.insertBefore(wrap, table);
+        wrap.appendChild(table);
+      }
+    }
+  </script>
 </Base>

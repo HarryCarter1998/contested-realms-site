@@ -2,13 +2,16 @@
 import { getCollection, render } from 'astro:content';
 import type { CollectionEntry } from 'astro:content';
 import Base from '../layouts/Base.astro';
+import Icon from './Icon.astro';
 
 interface Props {
   entry: CollectionEntry<'wiki'>;
 }
 
 const { entry } = Astro.props;
-const { Content } = await render(entry);
+const { Content, headings } = await render(entry);
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const hasToc = tocHeadings.length >= 2;
 
 const allPages = (await getCollection('wiki')).sort((a, b) => a.data.order - b.data.order);
 const sections: { name: string; pages: CollectionEntry<'wiki'>[] }[] = [];
@@ -30,55 +33,125 @@ const pageTitle = entry.id === 'index'
   ? entry.data.title
   : `${entry.data.title} — Handbook`;
 
-const searchIndex = allPages.map((p) => ({
-  title: p.data.title,
-  description: p.data.description,
-  section: p.data.section,
-  href: pageHref(p.id),
-  text: (p.body ?? '')
+const stripMarkdown = (raw: string) =>
+  raw
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/^\s*\|?[\s:-]+(?:\|[\s:-]+)+\|?\s*$/gm, ' ')
     .replace(/[#*_`|>\[\]()]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim(),
-}));
+    .trim();
+
+const searchIndex = await Promise.all(
+  allPages.map(async (p) => {
+    const rendered = await render(p);
+    const body = p.body ?? '';
+    const pageHeadings = rendered.headings.filter((h) => h.depth === 2 || h.depth === 3);
+
+    // Slice raw markdown under each h2/h3 so search matches section content and links directly to #slug.
+    const headingRegex = /^(#{2,3})\s+(.+)$/gm;
+    const rawMatches: { index: number; end: number }[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = headingRegex.exec(body)) !== null) {
+      rawMatches.push({ index: m.index, end: m.index + m[0].length });
+    }
+
+    const headingEntries = pageHeadings.map((h, i) => {
+      const start = rawMatches[i]?.end ?? 0;
+      const end = rawMatches[i + 1]?.index ?? body.length;
+      const slice = start > 0 ? stripMarkdown(body.slice(start, end)).slice(0, 420) : '';
+      return {
+        text: h.text,
+        slug: h.slug,
+        depth: h.depth,
+        snippet: slice,
+      };
+    });
+
+    return {
+      title: p.data.title,
+      description: p.data.description,
+      section: p.data.section,
+      href: pageHref(p.id),
+      text: stripMarkdown(body),
+      headings: headingEntries,
+    };
+  }),
+);
 ---
 
 <Base title={pageTitle} description={entry.data.description}>
   <section class="section">
-    <div class="container wiki-shell">
+    <div class:list={['container--wide', 'wiki-shell', { 'wiki-shell--with-toc': hasToc }]}>
       <aside class="wiki-sidebar" aria-label="Handbook navigation">
-        <label class="wiki-search-label" for="wiki-search-input">Search handbook</label>
-        <input
-          id="wiki-search-input"
-          class="wiki-search"
-          type="search"
-          placeholder="Search units, buildings, sieges..."
-          autocomplete="off"
-        />
+        <label class="wiki-search-label" for="wiki-search-input">
+          <span>Search handbook</span>
+        </label>
+        <div class="wiki-search-wrap">
+          <Icon name="search" size={15} class="wiki-search__icon" />
+          <input
+            id="wiki-search-input"
+            class="wiki-search"
+            type="search"
+            placeholder="Search guide..."
+            autocomplete="off"
+            aria-keyshortcuts="/ Control+K Meta+K"
+          />
+          <kbd class="wiki-search__kbd" id="wiki-search-kbd" aria-hidden="true">/</kbd>
+          <button
+            type="button"
+            class="wiki-search__clear"
+            id="wiki-search-clear"
+            aria-label="Clear handbook search"
+            hidden
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6l-12 12" />
+            </svg>
+          </button>
+        </div>
 
-        {sections.map((group) => (
-          <div class="wiki-group">
-            <p class="wiki-group__title">{group.name}</p>
-            <ul class="wiki-nav">
-              {group.pages.map((p) => (
-                <li>
-                  <a
-                    href={pageHref(p.id)}
-                    aria-current={p.id === entry.id ? 'page' : undefined}
-                  >
-                    {p.data.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        <button
+          type="button"
+          class="wiki-sidebar__toggle"
+          id="wiki-nav-toggle"
+          aria-expanded="false"
+          aria-controls="wiki-nav-groups"
+        >
+          <span>Handbook chapters</span>
+          <span style="display: inline-flex; align-items: center; gap: 0.45rem;">
+            <span class="wiki-sidebar__toggle-meta">{allPages.length} guides</span>
+            <Icon name="chevron" size={16} class="wiki-sidebar__chevron" />
+          </span>
+        </button>
+
+        <div class="wiki-nav-groups" id="wiki-nav-groups">
+          {sections.map((group) => (
+            <div class="wiki-group">
+              <p class="wiki-group__title">{group.name}</p>
+              <ul class="wiki-nav">
+                {group.pages.map((p) => (
+                  <li>
+                    <a
+                      href={pageHref(p.id)}
+                      aria-current={p.id === entry.id ? 'page' : undefined}
+                    >
+                      {p.data.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       </aside>
 
       <article class="wiki-article">
-        <div id="wiki-search-results" class="wiki-search-results" hidden>
-          <p class="eyebrow" style="margin-bottom: 0;">Search results</p>
+        <div id="wiki-search-results" class="wiki-search-results" role="region" aria-label="Search results" aria-live="polite" hidden>
+          <div class="wiki-search-results__head">
+            <p class="eyebrow" style="margin-bottom: 0;">Search results</p>
+            <span class="wiki-search-results__count" id="wiki-search-count"></span>
+          </div>
           <ul id="wiki-search-list"></ul>
         </div>
 
@@ -86,71 +159,354 @@ const searchIndex = allPages.map((p) => ({
         <h1 class="post-title">{entry.data.title}</h1>
         <p class="lede">{entry.data.description}</p>
 
+        {hasToc && (
+          <details class="wiki-toc-inline" id="wiki-toc-inline">
+            <summary>On this page ({tocHeadings.length})</summary>
+            <nav aria-label="On this page">
+              <ul class="wiki-toc__list">
+                {tocHeadings.map((h) => (
+                  <li>
+                    <a
+                      class:list={['wiki-toc__link', { 'wiki-toc__link--sub': h.depth === 3 }]}
+                      href={`#${h.slug}`}
+                      data-toc-slug={h.slug}
+                    >
+                      {h.text}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </details>
+        )}
+
         <hr class="divider post-divider" />
 
-        <div class="prose">
+        <div class="prose" id="wiki-prose">
           <Content />
         </div>
 
         {(prev || next) && (
-          <nav class="wiki-pager" aria-label="Handbook pages">
-            {prev ? <a href={pageHref(prev.id)}>&larr; {prev.data.title}</a> : <span />}
-            {next ? <a href={pageHref(next.id)}>{next.data.title} &rarr;</a> : <span />}
+          <nav class="pager-grid" aria-label="Handbook pages">
+            {prev ? (
+              <a class="pager-card" href={pageHref(prev.id)}>
+                <span class="pager-card__dir">&larr; Previous · {prev.data.section}</span>
+                <span class="pager-card__title">{prev.data.title}</span>
+              </a>
+            ) : <span />}
+            {next ? (
+              <a class="pager-card pager-card--next" href={pageHref(next.id)}>
+                <span class="pager-card__dir">Next · {next.data.section} &rarr;</span>
+                <span class="pager-card__title">{next.data.title}</span>
+              </a>
+            ) : <span />}
           </nav>
         )}
       </article>
+
+      {hasToc && (
+        <aside class="wiki-toc-rail" aria-label="On this page">
+          <p class="wiki-toc__title">On this page</p>
+          <ul class="wiki-toc__list">
+            {tocHeadings.map((h) => (
+              <li>
+                <a
+                  class:list={['wiki-toc__link', { 'wiki-toc__link--sub': h.depth === 3 }]}
+                  href={`#${h.slug}`}
+                  data-toc-slug={h.slug}
+                >
+                  {h.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
     </div>
   </section>
 
   <script define:vars={{ searchIndex }}>
+    // 1. Collapsible mobile sidebar drawer (collapsed on <= 900px, always open on desktop)
+    const navToggle = document.getElementById('wiki-nav-toggle');
+    const navGroups = document.getElementById('wiki-nav-groups');
+    if (navToggle && navGroups) {
+      const mq = window.matchMedia('(max-width: 900px)');
+      const syncDrawer = () => {
+        if (mq.matches) {
+          const expanded = navToggle.getAttribute('aria-expanded') === 'true';
+          navGroups.hidden = !expanded;
+        } else {
+          navGroups.hidden = false;
+        }
+      };
+      syncDrawer();
+      mq.addEventListener('change', syncDrawer);
+      navToggle.addEventListener('click', () => {
+        const next = navToggle.getAttribute('aria-expanded') !== 'true';
+        navToggle.setAttribute('aria-expanded', String(next));
+        navGroups.hidden = !next;
+      });
+    }
+
+    // 2. Wrap prose tables in clean horizontally scrollable containers
+    const prose = document.getElementById('wiki-prose');
+    if (prose) {
+      for (const table of prose.querySelectorAll('table')) {
+        if (table.parentElement?.classList.contains('table-scroll')) continue;
+        const wrap = document.createElement('div');
+        wrap.className = 'table-scroll';
+        wrap.tabIndex = 0;
+        wrap.setAttribute('role', 'region');
+        wrap.setAttribute('aria-label', 'Scrollable data table');
+        table.parentNode?.insertBefore(wrap, table);
+        wrap.appendChild(table);
+      }
+    }
+
+    // 3. Active heading tracking for desktop rail and inline ToC
+    const tocLinks = Array.from(document.querySelectorAll('[data-toc-slug]'));
+    const inlineToc = document.getElementById('wiki-toc-inline');
+    if (inlineToc) {
+      inlineToc.addEventListener('click', (e) => {
+        if (e.target instanceof Element && e.target.closest('a')) {
+          inlineToc.removeAttribute('open');
+        }
+      });
+    }
+
+    if (prose && tocLinks.length > 0 && 'IntersectionObserver' in window) {
+      const headingEls = Array.from(prose.querySelectorAll('h2[id], h3[id]'));
+      const setActive = (slug) => {
+        for (const link of tocLinks) {
+          const match = link.getAttribute('data-toc-slug') === slug;
+          link.classList.toggle('is-active', match);
+          if (match) link.setAttribute('aria-current', 'location');
+          else link.removeAttribute('aria-current');
+        }
+      };
+
+      if (headingEls[0]?.id) setActive(headingEls[0].id);
+
+      const visible = new Set();
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) visible.add(entry.target.id);
+            else visible.delete(entry.target.id);
+          }
+          if (visible.size > 0) {
+            const first = headingEls.find((el) => visible.has(el.id));
+            if (first) setActive(first.id);
+          }
+        },
+        { rootMargin: '-88px 0px -62% 0px', threshold: 0 },
+      );
+      for (const el of headingEls) observer.observe(el);
+    }
+
+    // 4. Upgraded handbook search: / or Ctrl+K / Cmd+K, Escape, clear button, heading hits, <mark> snippets
     const input = document.getElementById('wiki-search-input');
     const box = document.getElementById('wiki-search-results');
     const list = document.getElementById('wiki-search-list');
+    const countEl = document.getElementById('wiki-search-count');
+    const clearBtn = document.getElementById('wiki-search-clear');
+    const kbdHint = document.getElementById('wiki-search-kbd');
+
     if (input && box && list) {
-      input.addEventListener('input', () => {
+      const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+      const appendHighlighted = (parent, text, terms) => {
+        if (!terms.length) {
+          parent.appendChild(document.createTextNode(text));
+          return;
+        }
+        const re = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi');
+        let last = 0;
+        let match;
+        while ((match = re.exec(text)) !== null) {
+          if (match.index > last) {
+            parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+          }
+          const mark = document.createElement('mark');
+          mark.textContent = match[0];
+          parent.appendChild(mark);
+          last = re.lastIndex;
+        }
+        if (last < text.length) {
+          parent.appendChild(document.createTextNode(text.slice(last)));
+        }
+      };
+
+      const makeSnippet = (source, terms) => {
+        const lower = source.toLowerCase();
+        let idx = -1;
+        for (const t of terms) {
+          const found = lower.indexOf(t);
+          if (found >= 0 && (idx < 0 || found < idx)) idx = found;
+        }
+        if (idx < 0) return source.slice(0, 145);
+        const start = Math.max(0, idx - 48);
+        const end = Math.min(source.length, idx + 115);
+        const prefix = start > 0 ? '…' : '';
+        const suffix = end < source.length ? '…' : '';
+        return `${prefix}${source.slice(start, end).trim()}${suffix}`;
+      };
+
+      const syncControls = () => {
+        const hasVal = input.value.length > 0;
+        if (clearBtn) clearBtn.hidden = !hasVal;
+        if (kbdHint) kbdHint.hidden = hasVal;
+      };
+
+      const clearSearch = (blurAfter = false) => {
+        input.value = '';
+        box.hidden = true;
+        list.textContent = '';
+        if (countEl) countEl.textContent = '';
+        syncControls();
+        if (blurAfter) input.blur();
+      };
+
+      const runSearch = () => {
+        syncControls();
         const q = input.value.trim().toLowerCase();
         if (q.length < 2) {
           box.hidden = true;
-          list.innerHTML = '';
+          list.textContent = '';
+          if (countEl) countEl.textContent = '';
           return;
         }
-        const terms = q.split(/\s+/).filter(Boolean);
-        const matches = searchIndex
-          .map((item) => {
-            const hay = `${item.title} ${item.description} ${item.text}`.toLowerCase();
-            if (!terms.every((t) => hay.includes(t))) return null;
-            const idx = item.text.toLowerCase().indexOf(terms[0]);
-            const snippet = idx >= 0
-              ? item.text.slice(Math.max(0, idx - 45), Math.min(item.text.length, idx + 110))
-              : item.description;
-            return { item, snippet };
-          })
-          .filter(Boolean);
 
-        list.innerHTML = '';
-        if (matches.length === 0) {
+        const terms = Array.from(new Set(q.split(/\s+/).filter(Boolean)));
+        const hits = [];
+
+        for (const page of searchIndex) {
+          const pageTitleLower = page.title.toLowerCase();
+          const pageHay = `${page.title} ${page.description} ${page.text}`.toLowerCase();
+          if (!terms.every((t) => pageHay.includes(t))) continue;
+
+          // Score heading-level matches first so players can jump straight to a section.
+          let matchedHeading = false;
+          for (const h of page.headings || []) {
+            const hTitleLower = h.text.toLowerCase();
+            const hHay = `${page.title} ${h.text} ${h.snippet}`.toLowerCase();
+            if (!terms.every((t) => hHay.includes(t))) continue;
+
+            const titleHit = terms.some((t) => hTitleLower.includes(t));
+            const snippetHit = h.snippet && terms.every((t) => `${h.text} ${h.snippet}`.toLowerCase().includes(t));
+            if (titleHit || snippetHit) {
+              matchedHeading = true;
+              hits.push({
+                score: titleHit ? 120 : 80,
+                href: `${page.href}#${h.slug}`,
+                title: h.text,
+                meta: `${page.title} · ${page.section}`,
+                snippet: h.snippet ? makeSnippet(h.snippet, terms) : page.description,
+              });
+            }
+          }
+
+          const pageTitleHit = terms.every((t) => pageTitleLower.includes(t));
+          if (pageTitleHit || !matchedHeading) {
+            hits.push({
+              score: pageTitleHit ? 150 : 60,
+              href: page.href,
+              title: page.title,
+              meta: page.section,
+              snippet: makeSnippet(page.text || page.description, terms),
+            });
+          }
+        }
+
+        hits.sort((a, b) => b.score - a.score);
+        const top = hits.slice(0, 10);
+
+        list.textContent = '';
+        if (countEl) {
+          countEl.textContent = top.length === 0
+            ? '0 matches'
+            : `${hits.length} ${hits.length === 1 ? 'match' : 'matches'}`;
+        }
+
+        if (top.length === 0) {
           const li = document.createElement('li');
           const span = document.createElement('span');
+          span.className = 'wiki-search-results__snippet';
           span.textContent = 'No handbook sections match that search.';
           li.appendChild(span);
           list.appendChild(li);
         } else {
-          for (const { item, snippet } of matches) {
+          for (const hit of top) {
             const li = document.createElement('li');
             const a = document.createElement('a');
-            a.href = item.href;
-            const strong = document.createElement('strong');
-            strong.textContent = `${item.title} (${item.section})`;
-            const span = document.createElement('span');
-            span.textContent = `…${snippet}…`;
-            a.appendChild(strong);
-            a.appendChild(span);
+            a.href = hit.href;
+            a.addEventListener('click', () => {
+              const targetUrl = new URL(a.href, window.location.href);
+              if (targetUrl.pathname === window.location.pathname && targetUrl.hash) {
+                box.hidden = true;
+              }
+            });
+
+            const head = document.createElement('span');
+            head.className = 'wiki-search-results__title';
+            appendHighlighted(head, hit.title, terms);
+
+            const meta = document.createElement('span');
+            meta.className = 'wiki-search-results__meta';
+            meta.textContent = hit.meta;
+            head.appendChild(meta);
+
+            const snippet = document.createElement('span');
+            snippet.className = 'wiki-search-results__snippet';
+            appendHighlighted(snippet, hit.snippet, terms);
+
+            a.appendChild(head);
+            a.appendChild(snippet);
             li.appendChild(a);
             list.appendChild(li);
           }
         }
         box.hidden = false;
+      };
+
+      input.addEventListener('input', runSearch);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          clearSearch(true);
+        }
       });
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          clearSearch(false);
+          input.focus();
+        });
+      }
+
+      document.addEventListener('keydown', (e) => {
+        const active = document.activeElement;
+        const isTyping =
+          active instanceof HTMLElement &&
+          (active.tagName === 'INPUT' ||
+            active.tagName === 'TEXTAREA' ||
+            active.tagName === 'SELECT' ||
+            active.isContentEditable);
+
+        if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          input.focus();
+          input.select();
+        } else if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          input.focus();
+          input.select();
+        } else if (e.key === 'Escape' && !box.hidden) {
+          clearSearch(true);
+        }
+      });
+
+      syncControls();
     }
   </script>
 </Base>

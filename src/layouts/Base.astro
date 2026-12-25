@@ -61,7 +61,7 @@ const jsonLd = published
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="alternate" type="application/rss+xml" title={`${site.name} news`} href="/rss.xml" />
-    <meta name="theme-color" content="#0c0806" />
+    <meta name="theme-color" content="#120b07" />
     {noindex && <meta name="robots" content="noindex" />}
 
     <meta property="og:type" content={published ? 'article' : 'website'} />
@@ -78,6 +78,9 @@ const jsonLd = published
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
 
+    <script is:inline>
+      document.documentElement.classList.add('js');
+    </script>
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </head>
   <body>
@@ -96,13 +99,16 @@ const jsonLd = published
     left: -9999px;
     top: 0;
     z-index: 100;
-    padding: 0.75rem 1rem;
-    background: var(--gold);
-    color: var(--black);
+    padding: 0.75rem 1.1rem;
+    background: var(--parchment);
+    color: var(--ink);
+    border: 1px solid var(--parchment-edge);
     font-weight: 600;
+    text-decoration: none;
   }
 
   .skip:focus {
-    left: 0;
+    left: 0.5rem;
+    top: 0.5rem;
   }
 </style>

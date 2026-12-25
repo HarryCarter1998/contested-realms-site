@@ -3,7 +3,11 @@ import Crest from './Crest.astro';
 import { site } from '../config/site';
 
 const path = Astro.url.pathname;
-const isHome = path === '/';
+const isHome = path === '/' || path === '/index.html';
+const isAtlas = path.startsWith('/atlas');
+const isRealms = path.startsWith('/realms');
+const isWiki = path.startsWith('/wiki');
+const isNews = path.startsWith('/news');
 ---
 
 <header class="site-nav">
@@ -13,40 +17,89 @@ const isHome = path === '/';
       <span class="brand__name">{site.name}</span>
     </a>
 
-    <nav class="site-nav__links" aria-label="Main">
-      {isHome ? (
-        <>
-          <a href="#features" class="nav-link nav-link--secondary">Features</a>
-          <a href="#play" class="nav-link nav-link--secondary">How to play</a>
-        </>
-      ) : (
-        <a href="/#features" class="nav-link nav-link--secondary">Features</a>
-      )}
-      <a href="/wiki/" class="nav-link">Handbook</a>
-      <a href="/news/" class="nav-link">News</a>
+    <button
+      type="button"
+      class="nav-toggle"
+      id="nav-toggle"
+      aria-expanded="false"
+      aria-controls="site-nav-links"
+      aria-label="Toggle navigation menu"
+    >
+      <svg class="nav-toggle__icon nav-toggle__icon--open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16" />
+      </svg>
+      <svg class="nav-toggle__icon nav-toggle__icon--close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M6 6l12 12M18 6l-12 12" />
+      </svg>
+      <span>Menu</span>
+    </button>
+
+    <nav class="site-nav__links" id="site-nav-links" aria-label="Main">
+      <a href="/" class="nav-link" aria-current={isHome ? 'page' : undefined}>Home</a>
+      <a href="/atlas/" class="nav-link" aria-current={isAtlas ? 'page' : undefined}>Atlas</a>
+      <a href="/realms/" class="nav-link" aria-current={isRealms ? 'page' : undefined}>Realms</a>
+      <a href="/wiki/" class="nav-link" aria-current={isWiki ? 'page' : undefined}>Handbook</a>
+      <a href="/news/" class="nav-link" aria-current={isNews ? 'page' : undefined}>News</a>
       {site.discordInvite && (
-        <a href={site.discordInvite} class="btn btn--primary site-nav__cta" rel="noopener">Join Discord</a>
+        <a href={site.discordInvite} class="btn btn--primary btn--sm site-nav__cta" rel="noopener">Join Discord</a>
       )}
     </nav>
   </div>
 </header>
+
+<script>
+  const toggle = document.getElementById('nav-toggle');
+  const nav = document.getElementById('site-nav-links');
+
+  if (toggle && nav) {
+    const close = () => {
+      toggle.setAttribute('aria-expanded', 'false');
+      nav.classList.remove('is-open');
+    };
+
+    toggle.addEventListener('click', () => {
+      const next = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(next));
+      nav.classList.toggle('is-open', next);
+    });
+
+    nav.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement | null)?.closest('a')) close();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && nav.classList.contains('is-open')) {
+        close();
+        toggle.focus();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      const target = e.target as Node | null;
+      if (nav.classList.contains('is-open') && target && !nav.contains(target) && !toggle.contains(target)) {
+        close();
+      }
+    });
+  }
+</script>
 
 <style>
   .site-nav {
     position: sticky;
     top: 0;
     z-index: 50;
-    background: rgba(12, 8, 6, 0.82);
+    background: var(--bg-a);
     backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--edge);
+    box-shadow: 0 8px 24px -16px var(--void);
   }
 
   .site-nav__inner {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1.5rem;
-    height: 68px;
+    gap: 1.25rem;
+    min-height: var(--nav-height);
   }
 
   .brand {
@@ -55,9 +108,10 @@ const isHome = path === '/';
     gap: 0.65rem;
     text-decoration: none;
     color: var(--text);
+    flex: none;
   }
 
-  .brand__crest {
+  .brand :global(.brand__crest) {
     color: var(--gold);
     flex: none;
   }
@@ -70,37 +124,147 @@ const isHome = path === '/';
     white-space: nowrap;
   }
 
+  .brand:hover .brand__name {
+    color: var(--gold-bright);
+  }
+
   .site-nav__links {
     display: flex;
     align-items: center;
-    gap: 1.5rem;
+    gap: 0.35rem;
   }
 
   .nav-link {
+    position: relative;
+    padding: 0.42rem 0.78rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
     font-size: 0.86rem;
     font-weight: 500;
     letter-spacing: 0.04em;
     color: var(--text-muted);
     text-decoration: none;
-    transition: color 160ms ease;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
   }
 
   .nav-link:hover {
     color: var(--gold-bright);
+    background: var(--last-light-hover);
+  }
+
+  .nav-link[aria-current='page'] {
+    color: var(--gold-bright);
+    font-weight: 600;
+    background: var(--last-light-selected);
+    border-color: rgba(190, 145, 77, 0.45);
+  }
+
+  .nav-link[aria-current='page']::after {
+    content: '';
+    position: absolute;
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: -1px;
+    height: 2px;
+    background: var(--gold);
   }
 
   .site-nav__cta {
-    padding: 0.55rem 1.1rem;
-    font-size: 0.84rem;
+    margin-left: 0.5rem;
   }
 
-  @media (max-width: 720px) {
-    .nav-link--secondary {
+  .nav-toggle {
+    display: none;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(66, 46, 32, 0.7), rgba(29, 20, 14, 0.92));
+    color: var(--gold);
+    font-family: var(--font-body);
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  }
+
+  .nav-toggle:hover {
+    border-color: var(--edge-bright);
+    color: var(--gold-bright);
+  }
+
+  .nav-toggle__icon--close {
+    display: none;
+  }
+
+  .nav-toggle[aria-expanded='true'] {
+    border-color: var(--edge-bright);
+    background: var(--oxblood);
+    color: var(--gold-bright);
+  }
+
+  .nav-toggle[aria-expanded='true'] .nav-toggle__icon--open {
+    display: none;
+  }
+
+  .nav-toggle[aria-expanded='true'] .nav-toggle__icon--close {
+    display: block;
+  }
+
+  @media (max-width: 780px) {
+    .site-nav__inner {
+      min-height: 60px;
+      flex-wrap: wrap;
+      padding-block: 0.5rem;
+    }
+
+    .brand__name {
+      font-size: 0.95rem;
+    }
+
+    :global(html.js) .nav-toggle {
+      display: inline-flex;
+    }
+
+    :global(html.js) .site-nav__links {
+      display: none;
+      flex-basis: 100%;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.25rem;
+      margin-top: 0.5rem;
+      padding: 0.65rem 0 0.45rem;
+      border-top: 1px solid var(--hairline);
+    }
+
+    :global(html.js) .site-nav__links.is-open {
+      display: flex;
+    }
+
+    :global(html.js) .nav-link {
+      padding: 0.65rem 0.85rem;
+      font-size: 0.94rem;
+    }
+
+    :global(html.js) .nav-link[aria-current='page']::after {
       display: none;
     }
 
-    .site-nav__inner {
-      height: 60px;
+    :global(html.js) .site-nav__cta {
+      margin-left: 0;
+      margin-top: 0.35rem;
+      width: 100%;
+    }
+
+    /* No-JS graceful fallback: compact wrapping row */
+    :global(html:not(.js)) .site-nav__links {
+      flex-basis: 100%;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.45rem;
+      padding-top: 0.4rem;
+      border-top: 1px solid var(--hairline);
     }
   }
 </style>

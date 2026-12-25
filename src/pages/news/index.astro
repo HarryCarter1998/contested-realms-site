@@ -8,6 +8,26 @@ const posts = (await getCollection('news', ({ data }) => !data.draft)).sort(
 
 const format = (d: Date) =>
   d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+const readingMinutes = (body: string | undefined) => {
+  const words = (body ?? '')
+    .replace(/[#*_`|>\[\]()]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(1, Math.round(words / 220));
+};
+
+const tagCounts = new Map<string, number>();
+for (const post of posts) {
+  tagCounts.set(post.data.tag, (tagCounts.get(post.data.tag) ?? 0) + 1);
+}
+const tags = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+const tagClass = (tag: string) => {
+  const slug = tag.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `tag tag--${slug}`;
+};
 ---
 
 <Base title="News" description="Patches, realm openings and design notes for Contested Realms.">
@@ -17,7 +37,7 @@ const format = (d: Date) =>
         <p class="eyebrow">Dispatches</p>
         <h1 class="page-title">News</h1>
         <p>
-          Patches, realm openings and design notes. Follow along with the
+          Patches, realm openings and design notes. Follow along with the{' '}
           <a href="/rss.xml">RSS feed</a>.
         </p>
       </div>
@@ -25,19 +45,84 @@ const format = (d: Date) =>
       {posts.length === 0 ? (
         <p class="muted">Nothing posted yet.</p>
       ) : (
-        <div class="news-list">
-          {posts.map((post) => (
-            <a class="news-item" href={`/news/${post.id}/`}>
-              <time datetime={post.data.date.toISOString()}>{format(post.data.date)}</time>
-              <div>
-                <span class="tag">{post.data.tag}</span>
-                <h2 class="news-item__title">{post.data.title}</h2>
-                <p>{post.data.summary}</p>
-              </div>
-            </a>
-          ))}
-        </div>
+        <>
+          {tags.length > 1 && (
+            <div class="tag-filters" role="group" aria-label="Filter dispatches by category">
+              <button type="button" class="filter-pill" data-filter="all" aria-pressed="true">
+                <span>All</span>
+                <span class="filter-pill__count">{posts.length}</span>
+              </button>
+              {tags.map(([tag, count]) => (
+                <button type="button" class="filter-pill" data-filter={tag} aria-pressed="false">
+                  <span>{tag}</span>
+                  <span class="filter-pill__count">{count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <p class="filter-status sr-only" id="news-filter-status" aria-live="polite"></p>
+
+          <div class="news-list" id="news-list">
+            {posts.map((post) => (
+              <a class="news-item" href={`/news/${post.id}/`} data-tag={post.data.tag}>
+                <div class="news-item__aside">
+                  <time datetime={post.data.date.toISOString()}>{format(post.data.date)}</time>
+                  <span class="news-item__readtime">{readingMinutes(post.body)} min read</span>
+                </div>
+                <div>
+                  <span class={tagClass(post.data.tag)}>{post.data.tag}</span>
+                  <h2 class="news-item__title">{post.data.title}</h2>
+                  <p>{post.data.summary}</p>
+                </div>
+              </a>
+            ))}
+          </div>
+        </>
       )}
     </div>
   </section>
+
+  <script>
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.filter-pill'));
+    const items = Array.from(document.querySelectorAll<HTMLElement>('#news-list .news-item'));
+    const status = document.getElementById('news-filter-status');
+
+    if (buttons.length > 0 && items.length > 0) {
+      const applyFilter = (selected: string, updateUrl = true) => {
+        let shown = 0;
+        for (const item of items) {
+          const match = selected === 'all' || item.dataset.tag === selected;
+          item.hidden = !match;
+          if (match) shown += 1;
+        }
+        for (const btn of buttons) {
+          btn.setAttribute('aria-pressed', String(btn.dataset.filter === selected));
+        }
+        if (status) {
+          status.textContent =
+            selected === 'all'
+              ? `Showing all ${shown} dispatches.`
+              : `Showing ${shown} ${selected} ${shown === 1 ? 'dispatch' : 'dispatches'}.`;
+        }
+        if (updateUrl) {
+          const url = new URL(window.location.href);
+          if (selected === 'all') url.searchParams.delete('tag');
+          else url.searchParams.set('tag', selected);
+          window.history.replaceState({}, '', url);
+        }
+      };
+
+      const initialTag = new URLSearchParams(window.location.search).get('tag');
+      if (initialTag && buttons.some((b) => b.dataset.filter === initialTag)) {
+        applyFilter(initialTag, false);
+      }
+
+      for (const btn of buttons) {
+        btn.addEventListener('click', () => {
+          applyFilter(btn.dataset.filter ?? 'all', true);
+        });
+      }
+    }
+  </script>
 </Base>

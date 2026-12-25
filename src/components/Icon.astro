@@ -1,13 +1,32 @@
 ---
+export type IconName =
+  | 'keep'
+  | 'banner'
+  | 'wheat'
+  | 'cart'
+  | 'sword'
+  | 'gate'
+  | 'compass'
+  | 'market'
+  | 'wall'
+  | 'users'
+  | 'book'
+  | 'lantern'
+  | 'raven'
+  | 'search'
+  | 'copy'
+  | 'check'
+  | 'chevron';
+
 interface Props {
-  name: 'keep' | 'banner' | 'wheat' | 'cart' | 'sword' | 'gate' | 'compass';
+  name: IconName;
   size?: number;
   class?: string;
 }
 
 const { name, size = 22, class: className = '' } = Astro.props;
 
-const icons: Record<string, string> = {
+const icons: Record<IconName, string> = {
   keep: '<path d="M4 21V9l4-2V4h3v3h2V4h3v3l4 2v12H4Z"/><path d="M10 21v-5h4v5"/>',
   banner:
     '<path d="M6 21V3"/><path d="M6 4h11l-2.5 3.5L17 11H6"/><path d="M3 21h7"/>',
@@ -21,6 +40,26 @@ const icons: Record<string, string> = {
     '<path d="M3.5 21h17"/><path d="M5 21V10a7 7 0 0 1 14 0v11"/><path d="M9.5 21v-5a2.5 2.5 0 0 1 5 0v5"/>',
   compass:
     '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5 5-2Z"/>',
+  market:
+    '<path d="M4 10h16v10H4z"/><path d="M3 10l1.5-5h15L21 10"/><path d="M9 10v10"/><path d="M15 10v10"/>',
+  wall:
+    '<path d="M3 20h18"/><path d="M4 20V6h3v3h3V6h4v3h3V6h3v14"/><path d="M4 13h16"/>',
+  users:
+    '<path d="M12 3 19 6v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z"/><path d="M9.5 11.5h5"/><path d="M12 9v5"/>',
+  book:
+    '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2V5.5Z"/>',
+  lantern:
+    '<path d="M9 4h6"/><path d="M10 4l-1 3h6l-1-3"/><path d="M8 7h8l1 9H7l1-9Z"/><path d="M7 16h10l-1 4H8l-1-4Z"/><path d="M12 10.5v2.5"/>',
+  raven:
+    '<path d="M3 17c4-1 7-4 9-9 2 0 4 .5 6 2l3 1-2.5 2c-.5 3.5-3.5 6-7.5 6.5L7 21l1-3.5L3 17Z"/><circle cx="16" cy="10.5" r=".7" fill="currentColor"/>',
+  search:
+    '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
+  copy:
+    '<rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/>',
+  check:
+    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  chevron:
+    '<path d="M6 9l6 6 6-6"/>',
 };
 ---
 

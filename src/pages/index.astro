@@ -3,69 +3,123 @@ import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import Crest from '../components/Crest.astro';
 import Icon from '../components/Icon.astro';
+import type { IconName } from '../components/Icon.astro';
 import { site } from '../config/site';
 
 const posts = (await getCollection('news', ({ data }) => !data.draft))
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
   .slice(0, 3);
 
-// Images are renders of the game's own prefabs (scripts/render-build.py in the game repo).
+const wikiPages = (await getCollection('wiki'))
+  .filter((p) => p.id !== 'index')
+  .sort((a, b) => a.data.order - b.data.order);
+
+const readingMinutes = (body: string | undefined) => {
+  const words = (body ?? '')
+    .replace(/[#*_`|>\[\]()]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return Math.max(1, Math.round(words / 220));
+};
+
+const tagClass = (tag: string) => {
+  const slug = tag.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `tag tag--${slug}`;
+};
+
+// Images are authentic game renders from Contested Realms' prefabs and models.
 const pillars = [
   {
     num: 'I',
     title: 'Claim',
-    body: 'Found a clan and place a stronghold. Every later claim hangs off that one building, so where you put it is the first real decision of a realm.',
+    body: 'Found a clan of one to five players and place a stronghold. Founding is free and gives you 24 hours of siege protection plus two physical Clan Builders.',
     img: '/img/pillar-claim-stronghold.webp',
-    alt: 'A walled stronghold seen from above, with buildings and a watchtower behind the wall.',
+    alt: 'A tier 3 Town Hall with a red clay tile roof, timber belfry and stone arches, with a crimson clan stronghold banner planted in its cobbled forecourt.',
   },
   {
     num: 'II',
     title: 'Build',
-    body: 'Work the land for ore, timber and food. Outposts widen your reach and plots let people live inside your borders.',
-    img: '/img/pillar-build-warehouse-t3.webp',
-    alt: 'A tier 3 warehouse: a timber-framed hall with a red tiled roof on a stone base.',
+    body: 'Grow settlements across four tiers with Town Halls, Markets, Warehouses, cottages, and street lamps. Harvest a 400-block radius and haul stock by caravan.',
+    img: '/img/pillar-build-warehouse.webp',
+    alt: 'A tier 4 City Warehouse built of pale limestone with crow-stepped gables, a slate roof, a verdigris cupola with gilt finial, a gantry crane and a stocked forecourt.',
   },
   {
     num: 'III',
     title: 'Besiege',
-    body: 'When claims collide, the map settles it. Muster parties, batter the gate, take the keep — territory changes hands for real.',
-    img: '/img/pillar-besiege-gate-t4.webp',
-    alt: 'A tier 4 stone gatehouse with crenellations and steps up to the wall walk.',
+    body: 'Train Warriors, Archers, Mages, Brutes, and Squires. Post ranged troops behind wall merlons, dispatch military Ravens, and batter gates to take ground.',
+    img: '/img/pillar-besiege-gatehouse.webp',
+    alt: 'A tier 3 stone curtain wall, double-timber gatehouse and two corner towers lit by iron lanterns, with clan archers and warriors posted behind the merlons.',
   },
 ] as const;
 
-const features = [
+const showcaseItems = [
+  {
+    tag: 'Civic square',
+    title: 'Town Halls & Markets',
+    caption:
+      'A City-tier Town Hall and Market square on marble paving. Town Halls expand your builder workforce up to 20 and cut Raven flight times.',
+    img: '/img/showcase-town-hall-market.webp',
+    alt: 'A tier 4 City Town Hall with a three-arch limestone portico and verdigris cupola standing beside a stocked limestone Market pavilion on a marble plaza.',
+  },
+  {
+    tag: 'Living settlement',
+    title: 'Tiered hillside towns',
+    caption:
+      'Eastwatch: a multi-tiered fortress town set into a hillside above the river crossing, with Barracks, Watchtower, Windmill, thatched cottages, and night lighting.',
+    img: '/img/showcase-eastwatch-keep.webp',
+    alt: 'A tiered hillside settlement with white limestone walls, a siege trebuchet, copper-domed barracks, a limestone Town Hall keep, a watchtower spire, a windmill and thatched cottages.',
+  },
+  {
+    tag: 'Logistics',
+    title: 'Caravan supply lines',
+    caption:
+      'A level 3 caravan hauling timber and metal between settlements along roads, river bridges, and cliff stairs.',
+    img: '/img/showcase-caravan-wagon.webp',
+    alt: 'A level 3 caravan pulled by a harnessed coach horse with a seated driver and an open red-roofed timber wagon loaded with timber and metal cargo.',
+  },
+  {
+    tag: 'Garrison',
+    title: 'Five combat unit roles',
+    caption:
+      'Tier 4 clan units: Brute, Archer, Warrior, Mage, and Squire — upgraded through the Armory and posted on walls or marched in parties.',
+    img: '/img/showcase-clan-warband.webp',
+    alt: 'Five tier 4 clan combat units in formation: an armoured Brute with a steel battleaxe, an Archer drawing an iron bow, a plate-armoured Warrior with a steel sword, a robed Mage with a staff and a Squire carrying a spear.',
+  },
+] as const;
+
+const features: { icon: IconName; title: string; body: string }[] = [
   {
     icon: 'keep',
-    title: 'Strongholds',
-    body: 'One keep per clan, placed where it counts. Lose it and you lose the ground it anchors.',
+    title: 'Living settlements',
+    body: 'Upgrade Strongholds and outposts from Encampment to City. Town Halls expand your workforce up to 20 Clan Builders while cottages, street lamps, and daytime residents bring borders to life.',
   },
   {
-    icon: 'banner',
-    title: 'Outposts and plots',
-    body: 'Expand claim by claim, then lease land to the clansfolk who work it. Borders grow outward from a defended core.',
+    icon: 'market',
+    title: 'Markets and caravans',
+    body: 'Harvest crops, timber, stone, and ore inside a 400-block radius. Convert stock at the Market, connect outposts by road and bridge, and escort caravans rivals can ambush.',
   },
   {
-    icon: 'wheat',
-    title: 'Resources and caravans',
-    body: 'Ore, timber and food move by road. A caravan is worth robbing, which makes it worth escorting.',
+    icon: 'wall',
+    title: 'Fortifications and merlon cover',
+    body: 'Reinforce walls across four levels from Palisade to Grand Wall and guard 360 to 960 HP gatehouses with flank slit chambers. Posted Archers and Mages tuck behind merlons to charge and peek to fire.',
   },
   {
     icon: 'sword',
-    title: 'Units and parties',
-    body: 'Raise infantry, archers and cavalry, group them into parties, and march them where the map matters.',
+    title: 'Armies and military Ravens',
+    body: 'Players do not fight each other directly — battles are settled by Warriors, Archers, Mages, Brutes, and Squires. Issue instant orders nearby or send military Ravens across the map, even offline.',
   },
   {
-    icon: 'gate',
-    title: 'Sieges',
-    body: 'Gates have hit points and keeps can actually fall. Wars are decided in the world, not in a menu.',
+    icon: 'users',
+    title: 'Shared clan command',
+    body: 'Clans of up to five share one treasury, Stronghold, builder pool, and Clan Board. Read dated Watchtower intel reports, talk in clan or ally channels, and manage account-wide friends.',
   },
   {
     icon: 'compass',
-    title: 'Successive realms',
-    body: 'Each realm is a finite, hand-shaped map ringed by ocean. When one is settled, the next one opens beside it.',
+    title: 'Finite seasonal realms',
+    body: 'Realms move from Scheduled to Active to Ended. When a campaign closes, the world freezes, the Top 10 clans receive warchests for their final roster, and the map stays visitable as an archive.',
   },
-] as const;
+];
 
 const faqs = [
   {
@@ -78,19 +132,23 @@ const faqs = [
   },
   {
     q: 'Can I play alone?',
-    a: 'You can live alone, but every system points at other clans. Solo players hold small plots; clans hold realms.',
+    a: 'Yes. Founding a clan is free and supports one to five members, so a solo player can run a one-person clan and hold a stronghold — though larger clans have more hands to gather, build, and scout.',
+  },
+  {
+    q: 'Do players fight each other directly?',
+    a: 'No. Players cannot damage each other or clan troops. Battles are fought by the Warriors, Archers, Mages, Brutes, and Squires your clan trains and commands.',
   },
   {
     q: 'What happens when my stronghold falls?',
-    a: 'Your claim collapses back to whatever you still hold elsewhere. Land changes hands — that is the game, not a punishment.',
+    a: 'The victor plunders 30% of the stronghold\'s stored resources and razes the stronghold and its buildings. Your clan keeps its outposts and can place a new stronghold immediately.',
   },
   {
     q: 'How often do realms reset?',
-    a: 'They do not reset, they conclude. A settled realm stays settled and a new one opens beside it.',
+    a: 'They do not wipe mid-campaign; they conclude. Ended realms freeze, pay out warchests to the Top 10 positive-scoring clans automatically (even offline), and remain visitable via Visit Archive while new realms open.',
   },
   {
     q: 'Can I build anywhere?',
-    a: 'No. Building happens inside claims, and claims come from strongholds and outposts.',
+    a: 'No. Construction happens in Build Mode (B) inside your Stronghold and outpost settlements, observing placement spacing from rival banners.',
   },
 ];
 
@@ -106,12 +164,12 @@ const primaryCta = site.downloadUrl
 <Base>
   <section class="hero">
     <div class="container">
-      <Crest size={92} class="hero__crest" />
+      <Crest size={88} class="hero__crest" />
       <p class="eyebrow">A Hytale server</p>
       <h1>Claim the realm.<br /><em>Hold the line.</em></h1>
       <p class="lede">
         Raise a clan, plant your stronghold, work the land — then defend it when
-        the banners come over the ridge. Every border on the map was drawn by a
+        the banners come over the ridge. Every border on the map is drawn by a
         player, and every one of them can move.
       </p>
 
@@ -127,31 +185,74 @@ const primaryCta = site.downloadUrl
         <li>Finite realms</li>
         <li>Clan warfare</li>
         <li>Persistent claims</li>
+        <li>5-biome island</li>
       </ul>
 
       <figure class="showcase">
         <img
-          src="/img/stronghold-tier3-iso.webp"
+          src="/img/hero-contested-crossing.webp"
           width="1600"
           height="900"
-          alt="A tier 3 stronghold: a stone curtain wall with a gatehouse and corner turrets, and a warehouse, armory, stables, barracks, forge and watchtower inside."
+          alt="Two fortified strongholds facing across a stone arch bridge over a river gorge, with opposing clan units clashing on the bridge and manning the battlements."
           fetchpriority="high"
         />
-        <figcaption>A tier 3 stronghold, rendered from the server's own building files.</figcaption>
+        <figcaption>
+          <span>The Contested Crossing: a stone bridge clash between rival strongholds, rendered from the server's scene and unit models.</span>
+          <span class="showcase__badge">In-game render</span>
+        </figcaption>
       </figure>
     </div>
   </section>
 
   <section class="section section--lined">
     <div class="container">
+      <h2 class="sr-only">How a realm plays</h2>
       <div class="pillars">
         {pillars.map((p) => (
           <div class="pillar">
-            <img class="pillar__img" src={p.img} width="800" height="600" alt={p.alt} loading="lazy" />
+            <div class="pillar__frame">
+              <img class="pillar__img" src={p.img} width="960" height="720" alt={p.alt} loading="lazy" />
+            </div>
             <span class="pillar__num">{p.num}</span>
             <h3>{p.title}</h3>
             <p>{p.body}</p>
           </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--lined" id="showcase">
+    <div class="container">
+      <div class="section__head">
+        <p class="eyebrow">Inside a realm</p>
+        <h2>Built from the server's own blocks</h2>
+        <p>
+          Strongholds, civic squares, siege defences, supply caravans, and combat
+          warbands — rendered directly from the game's building prefabs and 3D models.
+        </p>
+      </div>
+
+      <div class="gallery-grid">
+        {showcaseItems.map((item) => (
+          <figure class="gallery-card">
+            <div class="gallery-card__media">
+              <img
+                src={item.img}
+                width="960"
+                height="720"
+                alt={item.alt}
+                loading="lazy"
+              />
+            </div>
+            <figcaption class="gallery-card__body">
+              <div class="gallery-card__head">
+                <h3 class="gallery-card__title">{item.title}</h3>
+                <span class="tag">{item.tag}</span>
+              </div>
+              <p class="gallery-card__caption">{item.caption}</p>
+            </figcaption>
+          </figure>
         ))}
       </div>
     </div>
@@ -163,19 +264,51 @@ const primaryCta = site.downloadUrl
         <p class="eyebrow">What you are fighting over</p>
         <h2>A territory game, not a survival sandbox</h2>
         <p>
-          The wilderness is there to be taken. Each realm is a hand-shaped arena —
-          a safe neutral heart, four resource regions worth contesting, and a hard
-          edge so the map feels like a place.
+          Each realm is a 5,760 &times; 4,320 block island ringed by ocean, shaped
+          across five contestable biomes — Heartlands, Autumn Plains, Jungle,
+          Tundra, and Desert — with a handcrafted Spawn Village where newcomers arrive.
         </p>
       </div>
 
       <div class="cards">
         {features.map((f) => (
           <article class="card">
-            <Icon name={f.icon} class="card__icon" />
+            <div class="card__icon-well">
+              <Icon name={f.icon} size={20} class="card__icon" />
+            </div>
             <h3>{f.title}</h3>
             <p>{f.body}</p>
           </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--lined" id="handbook">
+    <div class="container">
+      <div class="section__head-row">
+        <div class="section__head">
+          <p class="eyebrow">Player guide</p>
+          <h2>Handbook at a glance</h2>
+          <p>
+            Exact building costs, troop roles, keybinds, siege rules, and seasonal
+            payouts — searchable and maintained alongside the server.
+          </p>
+        </div>
+        <a class="btn" href="/wiki/">
+          <Icon name="book" size={17} />
+          <span>Open handbook</span>
+        </a>
+      </div>
+
+      <div class="handbook-grid">
+        {wikiPages.map((page) => (
+          <a class="handbook-card" href={`/wiki/${page.id}/`}>
+            <span class="handbook-card__section">{page.data.section}</span>
+            <h3 class="handbook-card__title">{page.data.title}</h3>
+            <p class="handbook-card__desc">{page.data.description}</p>
+            <span class="handbook-card__cta">Read chapter &rarr;</span>
+          </a>
         ))}
       </div>
     </div>
@@ -204,21 +337,36 @@ const primaryCta = site.downloadUrl
                 Add the server to your list and join. Your client fetches the
                 server's assets on the way in.
               </p>
-              <span class="address">{site.serverAddress}</span>
+              <div class="address-box">
+                <code class="address" id="server-address">{site.serverAddress}</code>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  id="copy-address-btn"
+                  data-copy={site.serverAddress}
+                  aria-label="Copy server address"
+                >
+                  <Icon name="copy" size={14} />
+                  <span class="copy-btn__label">Copy</span>
+                </button>
+              </div>
+              <span class="sr-only" id="copy-address-status" aria-live="polite"></span>
             </>
           ) : (
             <p>
-              The server address is posted here and in the community before each
-              realm opens. Your client fetches the server's assets on the way in.
+              The server address is posted here before each realm opens. Your
+              client fetches the server's assets on the way in.
             </p>
           )}
         </li>
         <li class="step">
           <h3>Pick a realm</h3>
           <p>
-            You arrive in the Menu. Open <strong>Realms</strong> to join one, then
-            found a clan or swear to an existing one. Press Tab to bring the menu
-            back at any time.
+            You arrive in the live Menu overlooking The Contested Crossing. Open
+            <strong>Realms</strong> to join one, press <kbd>Tab</kbd> for the
+            Ledger to found or join a clan, then press <kbd>B</kbd> for Build
+            Mode to place your Stronghold — free, with 24 hours of founding
+            protection and two Clan Builders.
           </p>
         </li>
       </ol>
@@ -228,23 +376,29 @@ const primaryCta = site.downloadUrl
   {posts.length > 0 && (
     <section class="section section--lined">
       <div class="container">
-        <div class="section__head">
-          <p class="eyebrow">Dispatches</p>
-          <h2>News from the realm</h2>
+        <div class="section__head-row">
+          <div class="section__head">
+            <p class="eyebrow">Dispatches</p>
+            <h2>News from the realm</h2>
+          </div>
+          <a class="btn btn--sm" href="/news/">All dispatches &rarr;</a>
         </div>
 
         <div class="news-list">
           {posts.map((post) => (
             <a class="news-item" href={`/news/${post.id}/`}>
-              <time datetime={post.data.date.toISOString()}>
-                {post.data.date.toLocaleDateString('en-GB', {
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                })}
-              </time>
+              <div class="news-item__aside">
+                <time datetime={post.data.date.toISOString()}>
+                  {post.data.date.toLocaleDateString('en-GB', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </time>
+                <span class="news-item__readtime">{readingMinutes(post.body)} min read</span>
+              </div>
               <div>
-                <span class="tag">{post.data.tag}</span>
+                <span class={tagClass(post.data.tag)}>{post.data.tag}</span>
                 <h3>{post.data.title}</h3>
                 <p>{post.data.summary}</p>
               </div>
@@ -278,9 +432,9 @@ const primaryCta = site.downloadUrl
       <h2>The next realm opens soon</h2>
       <p class="lede">
         Claim a corner of it before someone else does. Bring a clan, or come alone
-        and find one worth swearing to.
+        and found your own banner.
       </p>
-      <div class="btn-row btn-row--center">
+      <div class="btn-row btn-row--center" style="margin-top: 1.75rem;">
         <a
           class="btn btn--primary"
           href={primaryCta.href}
@@ -293,4 +447,32 @@ const primaryCta = site.downloadUrl
       </div>
     </div>
   </section>
+
+  {site.serverAddress && (
+    <script>
+      const btn = document.getElementById('copy-address-btn') as HTMLButtonElement | null;
+      const status = document.getElementById('copy-address-status');
+      if (btn) {
+        const label = btn.querySelector('.copy-btn__label');
+        let timer: number | undefined;
+        btn.addEventListener('click', async () => {
+          const text = btn.dataset.copy ?? '';
+          if (!text) return;
+          try {
+            await navigator.clipboard.writeText(text);
+            btn.dataset.copied = 'true';
+            if (label) label.textContent = 'Copied';
+            if (status) status.textContent = 'Server address copied to clipboard.';
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => {
+              delete btn.dataset.copied;
+              if (label) label.textContent = 'Copy';
+            }, 2200);
+          } catch {
+            if (status) status.textContent = 'Select the server address to copy it.';
+          }
+        });
+      }
+    </script>
+  )}
 </Base>
