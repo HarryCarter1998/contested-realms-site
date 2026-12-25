@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import Crest from '../components/Crest.astro';
 import Icon from '../components/Icon.astro';
+import LiveStatusStrip from '../components/LiveStatusStrip.astro';
 import type { IconName } from '../components/Icon.astro';
 import { site } from '../config/site';
 
@@ -187,6 +188,10 @@ const primaryCta = site.downloadUrl
         <li>Persistent claims</li>
         <li>5-biome island</li>
       </ul>
+
+      <div class="hero-status">
+        <LiveStatusStrip variant="strip" />
+      </div>
 
       <figure class="showcase">
         <img
@@ -476,3 +481,15 @@ const primaryCta = site.downloadUrl
     </script>
   )}
 </Base>
+
+<style>
+  .hero-status {
+    max-width: 960px;
+    margin: clamp(1.75rem, 3.5vw, 2.5rem) auto 0;
+    text-align: left;
+  }
+
+  .hero-status + .showcase {
+    margin-top: clamp(1.25rem, 2.5vw, 1.75rem);
+  }
+</style>
