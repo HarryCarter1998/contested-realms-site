@@ -1,0 +1,155 @@
+---
+import '../styles/companion.css';
+import { site } from '../config/site';
+import { normalizeApiBaseUrl } from '../lib/realmApi';
+
+interface Props {
+  /** 'strip' for Home / page headers; 'compact' for Footer / tight inline placement. */
+  variant?: 'strip' | 'compact';
+}
+
+const { variant = 'strip' } = Astro.props;
+const apiBase = normalizeApiBaseUrl(site.apiBaseUrl);
+const isLiveConfigured = apiBase.length > 0;
+---
+
+<aside
+  class:list={['cr-status-strip', variant === 'compact' && 'cr-status-strip--compact']}
+  aria-label="Realm status"
+  data-live-status
+  data-variant={variant}
+  data-api-base={apiBase}
+>
+  <div class="cr-status-strip__lead">
+    <span class="cr-status-strip__state">
+      <span
+        class:list={['cr-status-dot', isLiveConfigured ? 'cr-status-dot--offline' : 'cr-status-dot--prelaunch']}
+        data-status-dot
+        aria-hidden="true"
+      />
+      <span data-status-label>
+        {isLiveConfigured
+          ? 'Checking server…'
+          : variant === 'compact'
+            ? 'Closed playtest'
+            : 'Pre-launch playtest'}
+      </span>
+    </span>
+
+    {isLiveConfigured ? (
+      <span class="cr-status-strip__metrics" data-status-metrics>
+        <span class="cr-status-strip__note">Connecting to live realm telemetry</span>
+      </span>
+    ) : (
+      variant === 'strip' && (
+        <span class="cr-status-strip__note">
+          Live player count, realms, and siege alerts connect here when the first public realm opens.
+        </span>
+      )
+    )}
+  </div>
+
+  <div class="cr-status-strip__actions">
+    <a class="cr-status-link cr-status-link--primary" href="/atlas/">
+      {variant === 'compact' ? 'Atlas' : 'Realm Atlas'}
+    </a>
+    <a class="cr-status-link" href="/realms/">
+      {variant === 'compact' ? 'Realms' : 'Hall of Realms'}
+    </a>
+  </div>
+</aside>
+
+{isLiveConfigured && (
+  <script>
+    import { fetchJsonSafe, queryUrl, type ServerQueryResponse } from '../lib/realmApi';
+
+    declare global {
+      interface Window {
+        __crQueryCache?: Map<string, Promise<ServerQueryResponse | null>>;
+      }
+    }
+
+    function getSharedQuery(apiBase: string): Promise<ServerQueryResponse | null> {
+      if (!window.__crQueryCache) {
+        window.__crQueryCache = new Map();
+      }
+      const existing = window.__crQueryCache.get(apiBase);
+      if (existing) return existing;
+      const promise = fetchJsonSafe<ServerQueryResponse>(queryUrl(apiBase), 6000);
+      window.__crQueryCache.set(apiBase, promise);
+      return promise;
+    }
+
+    function renderStrip(el: HTMLElement, data: ServerQueryResponse | null): void {
+      const variant = el.dataset.variant === 'compact' ? 'compact' : 'strip';
+      const dot = el.querySelector<HTMLElement>('[data-status-dot]');
+      const label = el.querySelector<HTMLElement>('[data-status-label]');
+      const metrics = el.querySelector<HTMLElement>('[data-status-metrics]');
+
+      if (!data) {
+        if (dot) dot.className = 'cr-status-dot cr-status-dot--offline';
+        if (label) label.textContent = variant === 'compact' ? 'Status unavailable' : 'Server status unavailable';
+        if (metrics) {
+          metrics.innerHTML = '';
+          if (variant === 'strip') {
+            const note = document.createElement('span');
+            note.className = 'cr-status-strip__note';
+            note.textContent = 'Live telemetry did not respond. Browse the Atlas and Hall of Realms below.';
+            metrics.appendChild(note);
+          }
+        }
+        return;
+      }
+
+      const realms = Array.isArray(data.realms) ? data.realms : [];
+      const activeRealms = realms.filter((r) => String(r.phase).toUpperCase() === 'ACTIVE');
+      const totalSieges = realms.reduce((sum, r) => sum + (typeof r.activeSieges === 'number' ? r.activeSieges : 0), 0);
+      const playersOnline = Number.isFinite(data.playersOnline) ? data.playersOnline : 0;
+      const playersMax = Number.isFinite(data.playersMax) ? data.playersMax : 0;
+
+      if (dot) dot.className = 'cr-status-dot cr-status-dot--live';
+      if (label) label.textContent = data.serverName ? `${data.serverName} Online` : 'Server Online';
+
+      if (metrics) {
+        metrics.innerHTML = '';
+
+        const playerMetric = document.createElement('span');
+        playerMetric.className = 'cr-status-metric';
+        const playerStrong = document.createElement('strong');
+        playerStrong.textContent = playersMax > 0 ? `${playersOnline}/${playersMax}` : String(playersOnline);
+        playerMetric.append(playerStrong, document.createTextNode(variant === 'compact' ? ' online' : ' players'));
+        metrics.appendChild(playerMetric);
+
+        const realmCount = activeRealms.length || realms.length;
+        const realmMetric = document.createElement('span');
+        realmMetric.className = 'cr-status-metric';
+        const realmStrong = document.createElement('strong');
+        realmStrong.textContent = String(realmCount);
+        realmMetric.append(realmStrong, document.createTextNode(realmCount === 1 ? ' active realm' : ' active realms'));
+        metrics.appendChild(realmMetric);
+
+        if (totalSieges > 0) {
+          const siegeMetric = document.createElement('span');
+          siegeMetric.className = 'cr-status-metric cr-status-metric--siege';
+          siegeMetric.textContent = totalSieges === 1 ? '1 active siege' : `${totalSieges} active sieges`;
+          metrics.appendChild(siegeMetric);
+        }
+      }
+
+      const versionParts = [
+        data.pluginVersion ? `Plugin ${data.pluginVersion}` : '',
+        data.hytaleVersion && data.hytaleVersion !== 'unknown' ? `Hytale ${data.hytaleVersion}` : '',
+      ].filter(Boolean);
+      if (versionParts.length > 0) {
+        el.title = versionParts.join(' · ');
+      }
+    }
+
+    const widgets = document.querySelectorAll<HTMLElement>('[data-live-status]');
+    widgets.forEach((widget) => {
+      const apiBase = (widget.dataset.apiBase ?? '').trim();
+      if (!apiBase) return;
+      void getSharedQuery(apiBase).then((data) => renderStrip(widget, data));
+    });
+  </script>
+)}

@@ -1,0 +1,1787 @@
+---
+import Base from '../../layouts/Base.astro';
+import '../../styles/companion.css';
+import { site } from '../../config/site';
+import {
+  normalizeApiBaseUrl,
+  clanSymbolPath,
+  formatNumber,
+  PREVIEW_OVERVIEW_IMAGE,
+  PREVIEW_REALM_ATLAS,
+  PREVIEW_QUERY_REALM,
+} from '../../lib/realmApi';
+
+const apiBase = normalizeApiBaseUrl(site.apiBaseUrl);
+const isLiveConfigured = apiBase.length > 0;
+
+const bootstrapPayload = JSON.stringify({
+  apiBase,
+  previewOverviewUrl: PREVIEW_OVERVIEW_IMAGE,
+  previewRealm: PREVIEW_QUERY_REALM,
+  previewAtlas: PREVIEW_REALM_ATLAS,
+}).replace(/</g, '\\u003c');
+
+function initialCrestLetters(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return name.slice(0, 2).toUpperCase();
+}
+---
+
+<Base
+  title="Realm Atlas — Interactive War Room"
+  description="Interactive browser Realm Atlas for Contested Realms: explore strongholds, outposts, harvest radii, road networks, diplomacy, and active sieges."
+>
+  <div class="cr-companion">
+    <section class="cr-atlas-head">
+      <div class="cr-atlas-container">
+        <div class="cr-atlas-head__row">
+          <div>
+            <p class="eyebrow" style="margin-bottom: 0.35rem;">Cartography &amp; War Room</p>
+            <h1>Realm Atlas</h1>
+          </div>
+          <div class="cr-input-row">
+            <label class="cr-sr-only" for="atlas-realm-select">Select realm</label>
+            <select id="atlas-realm-select" class="cr-select" hidden data-atlas-realm-select>
+              <option value={PREVIEW_REALM_ATLAS.realmId}>{PREVIEW_REALM_ATLAS.realmName}</option>
+            </select>
+            <a class="btn" href="/realms/">Hall of Realms</a>
+          </div>
+        </div>
+
+        <div
+          class:list={['cr-preview-banner', isLiveConfigured && 'cr-preview-banner--live']}
+          style="margin-top: 0.9rem;"
+          data-atlas-banner
+          role="status"
+        >
+          <span class="cr-preview-banner__pill" data-atlas-banner-pill>
+            {isLiveConfigured ? 'Live Atlas' : 'Interactive Preview'}
+          </span>
+          <span class="cr-preview-banner__text" data-atlas-banner-text>
+            {isLiveConfigured
+              ? 'Loading live realm cartography, settlements, roads, diplomacy, and active sieges.'
+              : 'Sample realm preview on a real baked island map — connects to live server tiles and telemetry when a realm opens.'}
+          </span>
+        </div>
+
+        <div class="cr-atlas-toolbar" role="toolbar" aria-label="Map layer visibility">
+          <div class="cr-layer-toggles">
+            <button type="button" class="cr-layer-btn" aria-pressed="true" data-layer="settlements">
+              <span class="cr-layer-swatch" style="background: #e8c26d;" aria-hidden="true" />
+              Settlements
+            </button>
+            <button type="button" class="cr-layer-btn" aria-pressed="true" data-layer="harvest">
+              <span class="cr-layer-swatch" style="background: #7ec2b4;" aria-hidden="true" />
+              Harvest Radii (400 bl)
+            </button>
+            <button type="button" class="cr-layer-btn" aria-pressed="true" data-layer="roads">
+              <span class="cr-layer-swatch" style="background: #cbb48a;" aria-hidden="true" />
+              Roads
+            </button>
+            <button type="button" class="cr-layer-btn" aria-pressed="true" data-layer="diplomacy">
+              <span class="cr-layer-swatch" style="background: #95d175;" aria-hidden="true" />
+              Diplomacy
+            </button>
+            <button type="button" class="cr-layer-btn" aria-pressed="true" data-layer="sieges">
+              <span class="cr-layer-swatch" style="background: #f27a68;" aria-hidden="true" />
+              Active Sieges
+            </button>
+            <button type="button" class="cr-layer-btn" aria-pressed="true" data-layer="bounds">
+              <span class="cr-layer-swatch" style="background: #f4e8ce;" aria-hidden="true" />
+              Bounds &amp; Spawn
+            </button>
+          </div>
+
+          <span class="cr-fog-pill" title="Strict fog of war: live player coordinates, units, caravans, stockpiles, and Watchtower intel are never shown.">
+            Public cartography only · Fog of war enforced
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="cr-atlas-container">
+      <div class="cr-warroom">
+        <!-- Interactive Map Viewport -->
+        <div class="cr-map-shell" data-map-shell>
+          <canvas
+            id="atlas-canvas"
+            class="cr-map-canvas"
+            tabindex="0"
+            role="application"
+            aria-label="Interactive Realm Atlas map. Drag to pan, scroll or use plus and minus keys to zoom, click any stronghold or outpost to inspect."
+          ></canvas>
+
+          <!-- Top-Left HUD: Realm Tag & Active Selection -->
+          <div class="cr-hud cr-hud--top-left">
+            <div class="cr-hud-card" data-hud-realm>
+              <strong style="color: var(--gold-bright, #fce3a2);">{PREVIEW_REALM_ATLAS.realmName}</strong>
+              <span class="muted" style="margin-left: 0.45rem;">5,760 × 4,320 playable</span>
+            </div>
+            <div class="cr-hud-card" hidden data-hud-focus>
+              <span data-hud-focus-label>Focusing clan</span>
+              <button
+                type="button"
+                class="cr-pill-btn"
+                style="margin-left: 0.5rem; padding: 0.14rem 0.48rem; font-size: 0.72rem;"
+                data-clear-focus
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- Top-Right HUD: Zoom & Reset Controls -->
+          <div class="cr-hud cr-hud--top-right" role="group" aria-label="Map zoom controls">
+            <button type="button" class="cr-map-btn" title="Zoom in (+)" aria-label="Zoom in" data-zoom-in>+</button>
+            <button type="button" class="cr-map-btn" title="Zoom out (-)" aria-label="Zoom out" data-zoom-out>−</button>
+            <button type="button" class="cr-map-btn" title="Fit realm (0)" aria-label="Fit entire realm" data-zoom-fit>⌖</button>
+          </div>
+
+          <!-- Bottom-Left HUD: World Coords + Scale Bar -->
+          <div class="cr-hud cr-hud--bottom-left">
+            <div class="cr-hud-card cr-coords" data-hud-coords aria-live="off">
+              X: 0 · Z: 0
+            </div>
+            <div class="cr-hud-card cr-scale-bar" aria-label="Map scale bar">
+              <span class="cr-scale-bar__line" data-scale-line></span>
+              <span data-scale-label>400 bl</span>
+            </div>
+          </div>
+
+          <!-- Bottom-Right HUD: Key -->
+          <div class="cr-hud cr-hud--bottom-right">
+            <div class="cr-hud-card">
+              Drag to pan · Scroll to zoom · Click holdings
+            </div>
+          </div>
+        </div>
+
+        <!-- War Room Sidebar -->
+        <aside class="cr-sidebar" aria-label="War Room ledger and inspector">
+          <!-- Active Sieges -->
+          <section class="cr-side-card cr-side-card--siege" aria-label="Active sieges">
+            <div class="cr-side-card__head">
+              <h2>Active Sieges</h2>
+              <span class="cr-badge cr-badge--siege" data-siege-count>
+                {PREVIEW_REALM_ATLAS.activeSieges.length}
+              </span>
+            </div>
+            <div class="cr-side-card__body" data-siege-list>
+              {PREVIEW_REALM_ATLAS.activeSieges.map((siege) => (
+                <button type="button" class="cr-siege-item" data-siege-node={siege.nodeId}>
+                  <span class="cr-siege-item__title">
+                    <span>Riverford Bastion</span>
+                    <span class="cr-badge cr-badge--siege">Under Siege</span>
+                  </span>
+                  <span class="cr-siege-item__meta">
+                    Cinderfall Host assaulting Ironhearth Watch
+                  </span>
+                  <span class="cr-siege-item__meta">{siege.objectiveStatus}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <!-- Active Field Battles (STRICT FOG OF WAR: Count & Clan Pairs ONLY — NO COORDINATES) -->
+          <section class="cr-side-card" aria-label="Active field battles summary">
+            <div class="cr-side-card__head">
+              <h2>Field Battles</h2>
+              <span class="cr-badge cr-badge--enemy" data-battles-count>
+                {PREVIEW_REALM_ATLAS.activeFieldBattles.count} active
+              </span>
+            </div>
+            <div class="cr-side-card__body">
+              <div class="cr-battles-list" data-battles-list>
+                {PREVIEW_REALM_ATLAS.activeFieldBattles.clanPairs.map((pair) => {
+                  const aName = Array.isArray(pair) ? pair[0] : (pair.clanAName ?? pair.clanAId);
+                  const bName = Array.isArray(pair) ? pair[1] : (pair.clanBName ?? pair.clanBId);
+                  return (
+                    <div class="cr-battle-pair">
+                      <strong>{aName}</strong>
+                      <span class="cr-battle-pair__vs">vs</span>
+                      <strong>{bName}</strong>
+                    </div>
+                  );
+                })}
+              </div>
+              <p class="cr-fog-caption">
+                Aggregate count and warring clan pairs only. No tactical coordinates, army rosters,
+                caravans, stockpiles, or Raven/Watchtower intel are exposed.
+              </p>
+            </div>
+          </section>
+
+          <!-- Dynamic Settlement / Clan Inspector -->
+          <section class="cr-side-card" aria-label="Selection inspector">
+            <div class="cr-side-card__head">
+              <h2 data-inspector-heading>Inspector</h2>
+              <button
+                type="button"
+                class="cr-pill-btn"
+                style="padding: 0.16rem 0.5rem; font-size: 0.72rem;"
+                hidden
+                data-inspector-clear
+              >
+                Clear
+              </button>
+            </div>
+            <div class="cr-side-card__body" data-inspector-body>
+              <p class="muted" style="margin: 0;">
+                Click any Stronghold or Outpost on the map, or choose a clan below, to inspect its
+                territory, fortifications, roads, and diplomacy.
+              </p>
+            </div>
+          </section>
+
+          <!-- Clans Directory & Highlight Filter -->
+          <section class="cr-side-card" aria-label="Clans in this realm">
+            <div class="cr-side-card__head">
+              <h2>Clans</h2>
+              <span class="cr-badge" data-clan-count>{PREVIEW_REALM_ATLAS.leaderboard.length}</span>
+            </div>
+            <div class="cr-side-card__body">
+              <div class="cr-input-row" style="gap: 0.4rem;">
+                <label class="cr-sr-only" for="atlas-clan-search">Filter clans</label>
+                <input
+                  id="atlas-clan-search"
+                  class="cr-input"
+                  style="flex: 1 1 130px; padding: 0.36rem 0.65rem; font-size: 0.8rem;"
+                  type="search"
+                  placeholder="Find clan…"
+                  autocomplete="off"
+                  data-atlas-clan-search
+                />
+                <div class="cr-filter-group" style="gap: 0.25rem;" role="group" aria-label="Clan control type">
+                  <button type="button" class="cr-pill-btn is-active" style="padding: 0.3rem 0.52rem; font-size: 0.74rem;" aria-pressed="true" data-atlas-type="all">All</button>
+                  <button type="button" class="cr-pill-btn" style="padding: 0.3rem 0.52rem; font-size: 0.74rem;" aria-pressed="false" data-atlas-type="player">Player</button>
+                  <button type="button" class="cr-pill-btn" style="padding: 0.3rem 0.52rem; font-size: 0.74rem;" aria-pressed="false" data-atlas-type="npc">NPC</button>
+                </div>
+              </div>
+
+              <div class="cr-clan-list" data-atlas-clan-list>
+                {PREVIEW_REALM_ATLAS.leaderboard.map((clan) => (
+                  <button type="button" class="cr-clan-row" data-select-clan={clan.clanId}>
+                    <span class="cr-clan-row__left">
+                      <span class="cr-crest cr-crest--sm" aria-hidden="true">
+                        <img
+                          src={clanSymbolPath(clan.symbolId)}
+                          width="22"
+                          height="22"
+                          alt=""
+                          loading="lazy"
+                          onerror="this.parentElement?.classList.add('cr-crest--broken')"
+                        />
+                        <span class="cr-crest__fallback">{initialCrestLetters(clan.clanName)}</span>
+                      </span>
+                      <span style="min-width: 0;">
+                        <span class="cr-clan-row__title">#{clan.rank} {clan.clanName}</span>
+                        <span class="cr-clan-row__sub">
+                          {clan.npcControlled ? 'NPC' : 'Player'} · {clan.strongholds} SH · {clan.outposts} OP
+                        </span>
+                      </span>
+                    </span>
+                    <span class="cr-clan-row__score">{formatNumber(clan.score)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <script type="application/json" id="atlas-bootstrap" set:html={bootstrapPayload} />
+</Base>
+
+<script>
+  import {
+    REALM_MAP_GRID,
+    clanSymbolPath,
+    clanPalette,
+    settlementTierLabel,
+    defenceLevelLabel,
+    roadLevelLabel,
+    formatNumber,
+    formatDurationCompact,
+    tileOfBlock,
+    tileMinBlock,
+    fetchJsonSafe,
+    queryUrl,
+    realmAtlasUrl,
+    realmOverviewUrl,
+    realmTileIndexUrl,
+    realmTileUrl,
+    type ServerQueryResponse,
+    type ServerQueryRealm,
+    type RealmAtlasResponse,
+    type AtlasClanEntry,
+    type AtlasSettlement,
+    type TileIndexResponse,
+  } from '../../lib/realmApi';
+
+  interface AtlasBootstrap {
+    apiBase: string;
+    previewOverviewUrl: string;
+    previewRealm: ServerQueryRealm;
+    previewAtlas: RealmAtlasResponse;
+  }
+
+  const bootEl = document.getElementById('atlas-bootstrap');
+  if (bootEl && bootEl.textContent) {
+    const boot = JSON.parse(bootEl.textContent) as AtlasBootstrap;
+    initRealmAtlas(boot);
+  }
+
+  function initials(name: string): string {
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  }
+
+  function createCrest(symbolId: string | undefined, clanName: string, size: 'sm' | 'md' = 'sm'): HTMLElement {
+    const wrap = document.createElement('span');
+    wrap.className = size === 'sm' ? 'cr-crest cr-crest--sm' : 'cr-crest';
+    wrap.setAttribute('aria-hidden', 'true');
+    const px = size === 'sm' ? 22 : 30;
+    const img = document.createElement('img');
+    img.src = clanSymbolPath(symbolId);
+    img.width = px;
+    img.height = px;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => wrap.classList.add('cr-crest--broken'));
+    const fb = document.createElement('span');
+    fb.className = 'cr-crest__fallback';
+    fb.textContent = initials(clanName);
+    wrap.append(img, fb);
+    return wrap;
+  }
+
+  function createBadge(text: string, variant?: string): HTMLElement {
+    const el = document.createElement('span');
+    el.className = variant ? `cr-badge cr-badge--${variant}` : 'cr-badge';
+    el.textContent = text;
+    return el;
+  }
+
+  function initRealmAtlas(boot: AtlasBootstrap): void {
+    const canvas = document.getElementById('atlas-canvas') as HTMLCanvasElement | null;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const apiBase = boot.apiBase.trim();
+    const isLiveConfigured = apiBase.length > 0;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // ── State ──
+    let atlas: RealmAtlasResponse = boot.previewAtlas;
+    let isLiveRealm = false;
+    let liveRealms: ServerQueryRealm[] = [];
+
+    const layers = {
+      settlements: true,
+      harvest: true,
+      roads: true,
+      diplomacy: true,
+      sieges: true,
+      bounds: true,
+    };
+
+    let selectedClanId: string | null = null;
+    let selectedNodeId: string | null = null;
+    let hoveredNodeId: string | null = null;
+
+    let clanSearch = '';
+    let clanTypeFilter: 'all' | 'player' | 'npc' = 'all';
+
+    // Camera state: world block center + CSS pixels per world block
+    let viewW = 900;
+    let viewH = 620;
+    let centerX = 0;
+    let centerZ = 0;
+    let pxPerBlock = 0.14;
+    let minZoom = 0.08;
+    const maxZoom = 2.0;
+
+    // Smooth camera flight animation
+    let flight: {
+      startTime: number;
+      duration: number;
+      fromX: number;
+      fromZ: number;
+      fromScale: number;
+      toX: number;
+      toZ: number;
+      toScale: number;
+    } | null = null;
+
+    // Overview image + detail tile cache (live mode) + clan crest image cache
+    let overviewImg: HTMLImageElement | null = null;
+    let overviewLoaded = false;
+
+    const tileRevisionMap = new Map<string, number>();
+    let tileIndexLoadedForRealm: string | null = null;
+    let tileIndexFetching = false;
+    const tileCache = new Map<string, { img: HTMLImageElement; loaded: boolean; failed: boolean; lastUsed: number }>();
+    const MAX_CACHED_TILES = 96;
+
+    const crestCache = new Map<string, { img: HTMLImageElement; loaded: boolean; failed: boolean }>();
+
+    // ── DOM References ──
+    const realmSelectEl = document.querySelector<HTMLSelectElement>('[data-atlas-realm-select]');
+    const bannerEl = document.querySelector<HTMLElement>('[data-atlas-banner]');
+    const bannerPillEl = document.querySelector<HTMLElement>('[data-atlas-banner-pill]');
+    const bannerTextEl = document.querySelector<HTMLElement>('[data-atlas-banner-text]');
+
+    const hudRealmEl = document.querySelector<HTMLElement>('[data-hud-realm]');
+    const hudFocusEl = document.querySelector<HTMLElement>('[data-hud-focus]');
+    const hudFocusLabel = document.querySelector<HTMLElement>('[data-hud-focus-label]');
+    const hudCoordsEl = document.querySelector<HTMLElement>('[data-hud-coords]');
+    const scaleLineEl = document.querySelector<HTMLElement>('[data-scale-line]');
+    const scaleLabelEl = document.querySelector<HTMLElement>('[data-scale-label]');
+
+    const siegeCountEl = document.querySelector<HTMLElement>('[data-siege-count]');
+    const siegeListEl = document.querySelector<HTMLElement>('[data-siege-list]');
+    const battlesCountEl = document.querySelector<HTMLElement>('[data-battles-count]');
+    const battlesListEl = document.querySelector<HTMLElement>('[data-battles-list]');
+
+    const inspectorHeadingEl = document.querySelector<HTMLElement>('[data-inspector-heading]');
+    const inspectorClearBtn = document.querySelector<HTMLButtonElement>('[data-inspector-clear]');
+    const inspectorBodyEl = document.querySelector<HTMLElement>('[data-inspector-body]');
+
+    const clanCountEl = document.querySelector<HTMLElement>('[data-clan-count]');
+    const clanListEl = document.querySelector<HTMLElement>('[data-atlas-clan-list]');
+    const clanSearchInput = document.querySelector<HTMLInputElement>('[data-atlas-clan-search]');
+    const clanTypeBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-atlas-type]'));
+
+    // ── Lookups ──
+    function clanById(id: string): AtlasClanEntry | undefined {
+      return atlas.leaderboard.find((c) => c.clanId === id);
+    }
+
+    function nodeById(id: string): AtlasSettlement | undefined {
+      return atlas.settlements.find((s) => s.nodeId === id);
+    }
+
+    function clanStronghold(clanId: string): AtlasSettlement | undefined {
+      return (
+        atlas.settlements.find((s) => s.ownerClanId === clanId && s.type === 'STRONGHOLD') ??
+        atlas.settlements.find((s) => s.ownerClanId === clanId)
+      );
+    }
+
+    // ── Projection Helpers ──
+    function worldToScreen(wx: number, wz: number): { sx: number; sy: number } {
+      return {
+        sx: viewW / 2 + (wx - centerX) * pxPerBlock,
+        sy: viewH / 2 + (wz - centerZ) * pxPerBlock,
+      };
+    }
+
+    function screenToWorld(sx: number, sy: number): { wx: number; wz: number } {
+      return {
+        wx: centerX + (sx - viewW / 2) / pxPerBlock,
+        wz: centerZ + (sy - viewH / 2) / pxPerBlock,
+      };
+    }
+
+    function computeFitScale(): number {
+      const gridBlocksX = (atlas.grid?.tilesX ?? REALM_MAP_GRID.tilesX) * (atlas.grid?.tileBlocks ?? REALM_MAP_GRID.tileBlocks);
+      const gridBlocksZ = (atlas.grid?.tilesZ ?? REALM_MAP_GRID.tilesZ) * (atlas.grid?.tileBlocks ?? REALM_MAP_GRID.tileBlocks);
+      return Math.max(0.04, Math.min((viewW * 0.94) / gridBlocksX, (viewH * 0.94) / gridBlocksZ));
+    }
+
+    function clampCamera(): void {
+      const maxX = REALM_MAP_GRID.blocksX * 0.55;
+      const maxZ = REALM_MAP_GRID.blocksZ * 0.55;
+      centerX = Math.max(-maxX, Math.min(maxX, centerX));
+      centerZ = Math.max(-maxZ, Math.min(maxZ, centerZ));
+      pxPerBlock = Math.max(minZoom, Math.min(maxZoom, pxPerBlock));
+    }
+
+    function fitToRealm(animate = false): void {
+      const fit = computeFitScale();
+      minZoom = fit * 0.72;
+      if (animate && !prefersReducedMotion) {
+        flyTo(0, 0, fit);
+      } else {
+        flight = null;
+        centerX = 0;
+        centerZ = 0;
+        pxPerBlock = fit;
+        updateScaleBar();
+        requestDraw();
+      }
+    }
+
+    function flyTo(toX: number, toZ: number, toScale: number): void {
+      const clampedScale = Math.max(minZoom, Math.min(maxZoom, toScale));
+      if (prefersReducedMotion) {
+        flight = null;
+        centerX = toX;
+        centerZ = toZ;
+        pxPerBlock = clampedScale;
+        clampCamera();
+        updateScaleBar();
+        requestDraw();
+        return;
+      }
+      flight = {
+        startTime: performance.now(),
+        duration: 420,
+        fromX: centerX,
+        fromZ: centerZ,
+        fromScale: pxPerBlock,
+        toX,
+        toZ,
+        toScale: clampedScale,
+      };
+      requestDraw();
+    }
+
+    function zoomAroundScreen(sx: number, sy: number, factor: number): void {
+      flight = null;
+      const before = screenToWorld(sx, sy);
+      pxPerBlock = Math.max(minZoom, Math.min(maxZoom, pxPerBlock * factor));
+      centerX = before.wx - (sx - viewW / 2) / pxPerBlock;
+      centerZ = before.wz - (sy - viewH / 2) / pxPerBlock;
+      clampCamera();
+      updateScaleBar();
+      requestDraw();
+    }
+
+    // ── Image & Tile Loaders ──
+    function loadOverviewImage(url: string): void {
+      overviewLoaded = false;
+      const img = new Image();
+      img.decoding = 'async';
+      img.addEventListener('load', () => {
+        if (overviewImg === img) {
+          overviewLoaded = true;
+          requestDraw();
+        }
+      });
+      img.addEventListener('error', () => {
+        if (overviewImg === img) {
+          overviewLoaded = false;
+          requestDraw();
+        }
+      });
+      img.src = url;
+      overviewImg = img;
+    }
+
+    function getCrestImage(symbolId?: string): HTMLImageElement | null {
+      const src = clanSymbolPath(symbolId);
+      const cached = crestCache.get(src);
+      if (cached) return cached.loaded ? cached.img : null;
+      const img = new Image();
+      img.decoding = 'async';
+      const entry = { img, loaded: false, failed: false };
+      crestCache.set(src, entry);
+      img.addEventListener('load', () => {
+        entry.loaded = true;
+        requestDraw();
+      });
+      img.addEventListener('error', () => {
+        entry.failed = true;
+      });
+      img.src = src;
+      return null;
+    }
+
+    async function ensureTileIndexLoaded(): Promise<void> {
+      if (!isLiveRealm || !apiBase || tileIndexFetching || tileIndexLoadedForRealm === atlas.realmId) return;
+      tileIndexFetching = true;
+      const idx = await fetchJsonSafe<TileIndexResponse>(realmTileIndexUrl(apiBase, atlas.realmId), 6000);
+      tileIndexFetching = false;
+      tileIndexLoadedForRealm = atlas.realmId;
+      tileRevisionMap.clear();
+      if (idx && Array.isArray(idx.tiles)) {
+        for (const t of idx.tiles) {
+          tileRevisionMap.set(`${t.x},${t.z}`, t.revision ?? 0);
+        }
+        requestDraw();
+      }
+    }
+
+    function getOrFetchTile(tileX: number, tileZ: number): HTMLImageElement | null {
+      const key = `${atlas.realmId}:${tileX},${tileZ}`;
+      const rev = tileRevisionMap.get(`${tileX},${tileZ}`);
+      const existing = tileCache.get(key);
+      if (existing) {
+        existing.lastUsed = performance.now();
+        return existing.loaded ? existing.img : null;
+      }
+
+      if (tileCache.size >= MAX_CACHED_TILES) {
+        let oldestKey: string | null = null;
+        let oldestTime = Infinity;
+        for (const [k, v] of tileCache.entries()) {
+          if (v.lastUsed < oldestTime) {
+            oldestTime = v.lastUsed;
+            oldestKey = k;
+          }
+        }
+        if (oldestKey) tileCache.delete(oldestKey);
+      }
+
+      const img = new Image();
+      img.decoding = 'async';
+      const entry = { img, loaded: false, failed: false, lastUsed: performance.now() };
+      tileCache.set(key, entry);
+      img.addEventListener('load', () => {
+        entry.loaded = true;
+        requestDraw();
+      });
+      img.addEventListener('error', () => {
+        entry.failed = true;
+      });
+      img.src = realmTileUrl(apiBase, atlas.realmId, tileX, tileZ, rev);
+      return null;
+    }
+
+    // ── Scale Bar & HUD Updates ──
+    function updateScaleBar(): void {
+      if (!scaleLineEl || !scaleLabelEl) return;
+      const candidates = [50, 100, 200, 400, 500, 800, 1000, 1500, 2000];
+      let chosen = 400;
+      for (const bl of candidates) {
+        const px = bl * pxPerBlock;
+        if (px >= 56 && px <= 135) {
+          chosen = bl;
+          break;
+        }
+      }
+      const barPx = Math.max(40, Math.min(150, Math.round(chosen * pxPerBlock)));
+      scaleLineEl.style.width = `${barPx}px`;
+      scaleLabelEl.textContent = `${chosen} bl`;
+    }
+
+    function updateCoordsReadout(wx: number, wz: number): void {
+      if (!hudCoordsEl) return;
+      hudCoordsEl.textContent = `X: ${Math.round(wx)} · Z: ${Math.round(wz)}`;
+    }
+
+    function updateFocusHud(): void {
+      if (!hudFocusEl || !hudFocusLabel) return;
+      if (selectedNodeId) {
+        const node = nodeById(selectedNodeId);
+        if (node) {
+          hudFocusLabel.textContent = `Holding: ${node.name}`;
+          hudFocusEl.hidden = false;
+          return;
+        }
+      }
+      if (selectedClanId) {
+        const clan = clanById(selectedClanId);
+        if (clan) {
+          hudFocusLabel.textContent = `Clan: ${clan.clanName}`;
+          hudFocusEl.hidden = false;
+          return;
+        }
+      }
+      hudFocusEl.hidden = true;
+    }
+
+    // ── Canvas Rendering ──
+    let drawPending = false;
+    let pulseRaf = 0;
+
+    function requestDraw(): void {
+      if (drawPending) return;
+      drawPending = true;
+      requestAnimationFrame(drawFrame);
+    }
+
+    function drawFrame(now: number): void {
+      drawPending = false;
+      if (!ctx) return;
+
+      if (flight) {
+        const t = Math.min(1, (now - flight.startTime) / flight.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        centerX = flight.fromX + (flight.toX - flight.fromX) * ease;
+        centerZ = flight.fromZ + (flight.toZ - flight.fromZ) * ease;
+        pxPerBlock = flight.fromScale + (flight.toScale - flight.fromScale) * ease;
+        clampCamera();
+        updateScaleBar();
+        if (t >= 1) {
+          flight = null;
+        } else {
+          requestDraw();
+        }
+      }
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.round(viewW * dpr);
+      const targetH = Math.round(viewH * dpr);
+      if (canvas!.width !== targetW || canvas!.height !== targetH) {
+        canvas!.width = targetW;
+        canvas!.height = targetH;
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // 1. Ocean backdrop
+      const seaGrad = ctx.createRadialGradient(viewW * 0.5, viewH * 0.5, 40, viewW * 0.5, viewH * 0.5, Math.max(viewW, viewH) * 0.75);
+      seaGrad.addColorStop(0, '#1c63a6');
+      seaGrad.addColorStop(1, '#103254');
+      ctx.fillStyle = seaGrad;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const minBlockX = (atlas.grid?.minTileX ?? REALM_MAP_GRID.minTileX) * (atlas.grid?.tileBlocks ?? REALM_MAP_GRID.tileBlocks);
+      const minBlockZ = (atlas.grid?.minTileZ ?? REALM_MAP_GRID.minTileZ) * (atlas.grid?.tileBlocks ?? REALM_MAP_GRID.tileBlocks);
+      const blocksX = (atlas.grid?.tilesX ?? REALM_MAP_GRID.tilesX) * (atlas.grid?.tileBlocks ?? REALM_MAP_GRID.tileBlocks);
+      const blocksZ = (atlas.grid?.tilesZ ?? REALM_MAP_GRID.tilesZ) * (atlas.grid?.tileBlocks ?? REALM_MAP_GRID.tileBlocks);
+
+      const topLeft = worldToScreen(minBlockX, minBlockZ);
+      const mapW = blocksX * pxPerBlock;
+      const mapH = blocksZ * pxPerBlock;
+
+      // 2. Overview terrain image (or subtle cartography grid while loading)
+      if (overviewLoaded && overviewImg) {
+        ctx.imageSmoothingEnabled = pxPerBlock < 1.25;
+        ctx.drawImage(overviewImg, topLeft.sx, topLeft.sy, mapW, mapH);
+      } else {
+        ctx.strokeStyle = 'rgba(232, 194, 109, 0.12)';
+        ctx.lineWidth = 1;
+        const step = REALM_MAP_GRID.tileBlocks;
+        for (let bx = minBlockX; bx <= minBlockX + blocksX; bx += step) {
+          const p = worldToScreen(bx, minBlockZ);
+          ctx.beginPath();
+          ctx.moveTo(p.sx, topLeft.sy);
+          ctx.lineTo(p.sx, topLeft.sy + mapH);
+          ctx.stroke();
+        }
+        for (let bz = minBlockZ; bz <= minBlockZ + blocksZ; bz += step) {
+          const p = worldToScreen(minBlockX, bz);
+          ctx.beginPath();
+          ctx.moveTo(topLeft.sx, p.sy);
+          ctx.lineTo(topLeft.sx + mapW, p.sy);
+          ctx.stroke();
+        }
+      }
+
+      // 3. High-zoom live detail tiles (256x256 PNGs @ 1px/block over overview)
+      if (isLiveRealm && pxPerBlock > 0.35) {
+        void ensureTileIndexLoaded();
+        const visTL = screenToWorld(0, 0);
+        const visBR = screenToWorld(viewW, viewH);
+        const minTX = Math.max(REALM_MAP_GRID.minTileX, tileOfBlock(Math.floor(visTL.wx)));
+        const maxTX = Math.min(REALM_MAP_GRID.maxTileX, tileOfBlock(Math.floor(visBR.wx)));
+        const minTZ = Math.max(REALM_MAP_GRID.minTileZ, tileOfBlock(Math.floor(visTL.wz)));
+        const maxTZ = Math.min(REALM_MAP_GRID.maxTileZ, tileOfBlock(Math.floor(visBR.wz)));
+        const tileScreenSize = REALM_MAP_GRID.tileBlocks * pxPerBlock;
+        ctx.imageSmoothingEnabled = pxPerBlock < 1.5;
+        for (let tz = minTZ; tz <= maxTZ; tz++) {
+          for (let tx = minTX; tx <= maxTX; tx++) {
+            const tileImg = getOrFetchTile(tx, tz);
+            if (tileImg) {
+              const tp = worldToScreen(tileMinBlock(tx), tileMinBlock(tz));
+              ctx.drawImage(tileImg, tp.sx, tp.sy, tileScreenSize + 0.5, tileScreenSize + 0.5);
+            }
+          }
+        }
+      }
+
+      ctx.imageSmoothingEnabled = true;
+
+      // 4. Playable bounds (±2880 x ±2160) & Spawn clearing (85 bl)
+      if (layers.bounds) {
+        const halfX = atlas.grid?.landHalfX ?? REALM_MAP_GRID.landHalfX;
+        const halfZ = atlas.grid?.landHalfZ ?? REALM_MAP_GRID.landHalfZ;
+        const bTL = worldToScreen(-halfX, -halfZ);
+        const bW = halfX * 2 * pxPerBlock;
+        const bH = halfZ * 2 * pxPerBlock;
+
+        ctx.save();
+        ctx.setLineDash([7, 5]);
+        ctx.strokeStyle = 'rgba(252, 227, 162, 0.52)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bTL.sx, bTL.sy, bW, bH);
+        ctx.setLineDash([]);
+
+        // Compass labels outside edge
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillStyle = 'rgba(252, 227, 162, 0.72)';
+        ctx.textAlign = 'center';
+        ctx.fillText('N', bTL.sx + bW / 2, bTL.sy - 6);
+        ctx.fillText('S', bTL.sx + bW / 2, bTL.sy + bH + 14);
+        ctx.textAlign = 'right';
+        ctx.fillText('W', bTL.sx - 6, bTL.sy + bH / 2 + 4);
+        ctx.textAlign = 'left';
+        ctx.fillText('E', bTL.sx + bW + 6, bTL.sy + bH / 2 + 4);
+
+        // Spawn clearing circle (white, matching RealmMapBounds.java)
+        const spawn = worldToScreen(REALM_MAP_GRID.spawnX, REALM_MAP_GRID.spawnZ);
+        const spawnR = Math.max(4, (atlas.grid?.spawnClearRadius ?? REALM_MAP_GRID.spawnClearRadius) * pxPerBlock);
+        ctx.beginPath();
+        ctx.arc(spawn.sx, spawn.sy, spawnR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(244, 232, 206, 0.18)';
+        ctx.fill();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = 'rgba(244, 232, 206, 0.92)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (pxPerBlock >= 0.13) {
+          ctx.font = '600 10px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(18, 11, 7, 0.8)';
+          const lbl = 'Spawn Village';
+          const tw = ctx.measureText(lbl).width + 10;
+          ctx.fillRect(spawn.sx - tw / 2, spawn.sy + spawnR + 4, tw, 15);
+          ctx.fillStyle = '#f4e8ce';
+          ctx.fillText(lbl, spawn.sx, spawn.sy + spawnR + 15);
+        }
+        ctx.restore();
+      }
+
+      const activeFocusClanId = selectedNodeId
+        ? (nodeById(selectedNodeId)?.ownerClanId ?? selectedClanId)
+        : selectedClanId;
+
+      // 5. Harvest Radii (400 blocks around every settlement)
+      if (layers.harvest) {
+        const radiusBlocks = atlas.grid?.harvestRadius ?? REALM_MAP_GRID.harvestRadius;
+        const rPx = radiusBlocks * pxPerBlock;
+        for (const node of atlas.settlements) {
+          const owner = clanById(node.ownerClanId);
+          const pal = clanPalette(owner?.symbolId);
+          const pos = worldToScreen(node.x, node.z);
+          const isFocused = !activeFocusClanId || node.ownerClanId === activeFocusClanId;
+
+          ctx.save();
+          ctx.globalAlpha = isFocused ? 1 : 0.28;
+          ctx.beginPath();
+          ctx.arc(pos.sx, pos.sy, rPx, 0, Math.PI * 2);
+          ctx.fillStyle = activeFocusClanId && node.ownerClanId === activeFocusClanId ? pal.fillActive : pal.fill;
+          ctx.fill();
+          ctx.strokeStyle = pal.stroke;
+          ctx.lineWidth = activeFocusClanId && node.ownerClanId === activeFocusClanId ? 2 : 1.25;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 6. Road Networks
+      if (layers.roads) {
+        for (const road of atlas.roads) {
+          if (!road.waypoints || road.waypoints.length < 2) continue;
+          const isFocused = !activeFocusClanId || road.ownerClanId === activeFocusClanId;
+          ctx.save();
+          ctx.globalAlpha = isFocused ? 0.94 : 0.3;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          const drawPath = () => {
+            ctx.beginPath();
+            road.waypoints.forEach((wp, i) => {
+              const p = worldToScreen(wp.x, wp.z);
+              if (i === 0) ctx.moveTo(p.sx, p.sy);
+              else ctx.lineTo(p.sx, p.sy);
+            });
+            ctx.stroke();
+          };
+
+          const baseW = Math.max(1.5, Math.min(5.5, (road.level + 1) * 0.95));
+          // Dark iron casing for legibility on bright biomes
+          ctx.strokeStyle = 'rgba(18, 11, 7, 0.85)';
+          ctx.lineWidth = baseW + 2.2;
+          if (road.level <= 1) ctx.setLineDash([6, 4]);
+          drawPath();
+
+          // Road surface fill
+          ctx.strokeStyle = road.level >= 3 ? '#f4e8ce' : road.level === 2 ? '#cbb48a' : '#d6a45c';
+          ctx.lineWidth = baseW;
+          drawPath();
+          ctx.restore();
+        }
+      }
+
+      // 7. Diplomacy Lines (between primary strongholds)
+      if (layers.diplomacy) {
+        for (const edge of atlas.diplomacy) {
+          const fromNode = clanStronghold(edge.fromClanId);
+          const toNode = clanStronghold(edge.toClanId);
+          if (!fromNode || !toNode) continue;
+
+          const involved = !activeFocusClanId || edge.fromClanId === activeFocusClanId || edge.toClanId === activeFocusClanId;
+          const p1 = worldToScreen(fromNode.x, fromNode.z);
+          const p2 = worldToScreen(toNode.x, toNode.z);
+          const mx = (p1.sx + p2.sx) / 2;
+          const my = (p1.sy + p2.sy) / 2;
+          const dx = p2.sx - p1.sx;
+          const dy = p2.sy - p1.sy;
+          const dist = Math.hypot(dx, dy) || 1;
+          const curveOffset = Math.min(48, dist * 0.14);
+          const cx = mx - (dy / dist) * curveOffset;
+          const cy = my + (dx / dist) * curveOffset;
+
+          const isAlly = edge.relation === 'ALLY';
+          ctx.save();
+          ctx.globalAlpha = involved ? 0.85 : 0.18;
+          ctx.beginPath();
+          ctx.moveTo(p1.sx, p1.sy);
+          ctx.quadraticCurveTo(cx, cy, p2.sx, p2.sy);
+          ctx.strokeStyle = isAlly ? '#95d175' : '#f27a68';
+          ctx.lineWidth = involved && activeFocusClanId ? 2.4 : 1.75;
+          ctx.setLineDash(isAlly ? [8, 5] : [4, 4]);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 8. Active Siege Pulsing Beacons
+      const besiegedIds = new Set<string>();
+      for (const s of atlas.activeSieges) besiegedIds.add(s.nodeId);
+      for (const n of atlas.settlements) {
+        if (n.underSiege) besiegedIds.add(n.nodeId);
+      }
+
+      if (layers.sieges && besiegedIds.size > 0) {
+        const pulse = prefersReducedMotion ? 0.5 : (Math.sin(now / 360) + 1) / 2;
+        for (const nodeId of besiegedIds) {
+          const node = nodeById(nodeId);
+          if (!node) continue;
+          const pos = worldToScreen(node.x, node.z);
+          const rOuter = 18 + pulse * 14;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pos.sx, pos.sy, rOuter, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(163, 38, 32, ${0.26 - pulse * 0.14})`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(242, 122, 104, ${0.95 - pulse * 0.4})`;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 9. Settlements (Strongholds & Outposts)
+      if (layers.settlements) {
+        // Draw Outposts first, Strongholds on top
+        const ordered = [...atlas.settlements].sort((a, b) =>
+          a.type === 'STRONGHOLD' && b.type !== 'STRONGHOLD' ? 1 : a.type !== 'STRONGHOLD' && b.type === 'STRONGHOLD' ? -1 : 0,
+        );
+
+        for (const node of ordered) {
+          const owner = clanById(node.ownerClanId);
+          const pal = clanPalette(owner?.symbolId);
+          const pos = worldToScreen(node.x, node.z);
+          const isStronghold = node.type === 'STRONGHOLD';
+          const isSelected = node.nodeId === selectedNodeId;
+          const isHovered = node.nodeId === hoveredNodeId;
+          const isClanFocused = !activeFocusClanId || node.ownerClanId === activeFocusClanId;
+          const isBesieged = besiegedIds.has(node.nodeId);
+
+          const compactMap = viewW < 520;
+          const baseR = isStronghold ? (compactMap ? 10.5 : 14) : (compactMap ? 7 : 9.5);
+          const r = isSelected || isHovered ? baseR + 2 : baseR;
+
+          ctx.save();
+          ctx.globalAlpha = isClanFocused ? 1 : 0.4;
+
+          // Selection halo
+          if (isSelected || isHovered) {
+            ctx.beginPath();
+            ctx.arc(pos.sx, pos.sy, r + 5, 0, Math.PI * 2);
+            ctx.strokeStyle = '#fce3a2';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // Medallion body
+          ctx.beginPath();
+          ctx.arc(pos.sx, pos.sy, r, 0, Math.PI * 2);
+          ctx.fillStyle = '#120b07';
+          ctx.fill();
+          ctx.strokeStyle = isBesieged ? '#f27a68' : isStronghold ? '#fce3a2' : pal.stroke;
+          ctx.lineWidth = isStronghold ? 2.6 : 2;
+          ctx.stroke();
+
+          // Crest icon inside stronghold medallion (or coloured core for outpost / fallback)
+          const crestImg = isStronghold ? getCrestImage(owner?.symbolId) : null;
+          if (crestImg) {
+            const iconSize = r * 1.45;
+            ctx.drawImage(crestImg, pos.sx - iconSize / 2, pos.sy - iconSize / 2, iconSize, iconSize);
+          } else {
+            ctx.beginPath();
+            ctx.arc(pos.sx, pos.sy, r * 0.52, 0, Math.PI * 2);
+            ctx.fillStyle = pal.stroke;
+            ctx.fill();
+          }
+
+          // Label plate (avoid overlapping labels on narrow mobile fit views until zoomed/selected)
+          const showLabel =
+            isSelected ||
+            isHovered ||
+            (isStronghold && pxPerBlock >= 0.085) ||
+            pxPerBlock >= 0.22 ||
+            (activeFocusClanId && node.ownerClanId === activeFocusClanId);
+          if (showLabel) {
+            ctx.font = isStronghold ? '600 11px Inter, sans-serif' : '500 10px Inter, sans-serif';
+            const labelText = node.name;
+            const tw = ctx.measureText(labelText).width;
+            const padX = 6;
+            const boxH = 16;
+            const boxY = pos.sy + r + 4;
+            ctx.fillStyle = 'rgba(18, 11, 7, 0.88)';
+            ctx.fillRect(pos.sx - tw / 2 - padX, boxY, tw + padX * 2, boxH);
+            ctx.strokeStyle = isSelected ? '#fce3a2' : isBesieged ? '#a32620' : 'rgba(110, 80, 52, 0.8)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(pos.sx - tw / 2 - padX, boxY, tw + padX * 2, boxH);
+            ctx.fillStyle = isStronghold ? '#fce3a2' : '#f4e8ce';
+            ctx.textAlign = 'center';
+            ctx.fillText(labelText, pos.sx, boxY + 11.5);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+
+      // Continue subtle pulse loop ONLY when sieges layer has active sieges and motion is allowed
+      if (layers.sieges && besiegedIds.size > 0 && !prefersReducedMotion && !flight) {
+        if (!pulseRaf) {
+          pulseRaf = window.setTimeout(() => {
+            pulseRaf = 0;
+            requestDraw();
+          }, 50);
+        }
+      }
+    }
+
+    // ── Hit Testing ──
+    function findSettlementAt(sx: number, sy: number): AtlasSettlement | null {
+      if (!layers.settlements) return null;
+      let best: AtlasSettlement | null = null;
+      let bestDist = 22;
+      for (const node of atlas.settlements) {
+        const p = worldToScreen(node.x, node.z);
+        const d = Math.hypot(p.sx - sx, p.sy - sy);
+        if (d < bestDist) {
+          bestDist = d;
+          best = node;
+        }
+      }
+      return best;
+    }
+
+    // ── Sidebar Rendering ──
+    function renderSieges(): void {
+      if (siegeCountEl) siegeCountEl.textContent = String(atlas.activeSieges.length);
+      if (!siegeListEl) return;
+      siegeListEl.innerHTML = '';
+
+      if (atlas.activeSieges.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.style.margin = '0';
+        p.textContent = 'No active sieges in this realm right now.';
+        siegeListEl.appendChild(p);
+        return;
+      }
+
+      for (const siege of atlas.activeSieges) {
+        const node = nodeById(siege.nodeId);
+        const defender = clanById(siege.defenderClanId);
+        const attackers = siege.attackingClanIds
+          .map((id) => clanById(id)?.clanName ?? id)
+          .join(', ');
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cr-siege-item';
+
+        const titleRow = document.createElement('span');
+        titleRow.className = 'cr-siege-item__title';
+        const nm = document.createElement('span');
+        nm.textContent = node?.name ?? siege.nodeId;
+        titleRow.append(nm, createBadge(siege.contestedByRivals ? 'Contested' : 'Under Siege', 'siege'));
+
+        const versus = document.createElement('span');
+        versus.className = 'cr-siege-item__meta';
+        versus.textContent = `${attackers || 'Attackers'} assaulting ${defender?.clanName ?? siege.defenderClanId}`;
+
+        const status = document.createElement('span');
+        status.className = 'cr-siege-item__meta';
+        status.textContent = siege.objectiveStatus;
+
+        btn.append(titleRow, versus, status);
+        btn.addEventListener('click', () => {
+          if (node) {
+            selectSettlement(node.nodeId, true);
+          }
+        });
+        siegeListEl.appendChild(btn);
+      }
+    }
+
+    function renderFieldBattles(): void {
+      const fb = atlas.activeFieldBattles ?? { count: 0, clanPairs: [] };
+      if (battlesCountEl) {
+        battlesCountEl.textContent = `${fb.count} active`;
+      }
+      if (!battlesListEl) return;
+      battlesListEl.innerHTML = '';
+
+      if (!fb.clanPairs || fb.clanPairs.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.style.margin = '0';
+        p.textContent = fb.count > 0 ? `${fb.count} ongoing field clashes.` : 'No active field battles reported.';
+        battlesListEl.appendChild(p);
+        return;
+      }
+
+      for (const pair of fb.clanPairs) {
+        const row = document.createElement('div');
+        row.className = 'cr-battle-pair';
+
+        let aName: string;
+        let bName: string;
+        if (Array.isArray(pair)) {
+          aName = clanById(pair[0])?.clanName ?? pair[0];
+          bName = clanById(pair[1])?.clanName ?? pair[1];
+        } else {
+          aName = pair.clanAName ?? clanById(pair.clanAId)?.clanName ?? pair.clanAId;
+          bName = pair.clanBName ?? clanById(pair.clanBId)?.clanName ?? pair.clanBId;
+        }
+
+        const strongA = document.createElement('strong');
+        strongA.textContent = aName;
+        const vs = document.createElement('span');
+        vs.className = 'cr-battle-pair__vs';
+        vs.textContent = 'vs';
+        const strongB = document.createElement('strong');
+        strongB.textContent = bName;
+
+        row.append(strongA, vs, strongB);
+        battlesListEl.appendChild(row);
+      }
+    }
+
+    function renderClanList(): void {
+      if (clanCountEl) clanCountEl.textContent = String(atlas.leaderboard.length);
+      if (!clanListEl) return;
+
+      const q = clanSearch.trim().toLowerCase();
+      const filtered = atlas.leaderboard.filter((c) => {
+        if (clanTypeFilter === 'player' && c.npcControlled) return false;
+        if (clanTypeFilter === 'npc' && !c.npcControlled) return false;
+        if (q && !c.clanName.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      clanListEl.innerHTML = '';
+      if (filtered.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.style.margin = '0';
+        p.textContent = 'No clans match that filter.';
+        clanListEl.appendChild(p);
+        return;
+      }
+
+      for (const clan of filtered) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = clan.clanId === selectedClanId ? 'cr-clan-row is-selected' : 'cr-clan-row';
+        btn.dataset.selectClan = clan.clanId;
+
+        const left = document.createElement('span');
+        left.className = 'cr-clan-row__left';
+        left.appendChild(createCrest(clan.symbolId, clan.clanName, 'sm'));
+
+        const info = document.createElement('span');
+        info.style.minWidth = '0';
+        const title = document.createElement('span');
+        title.className = 'cr-clan-row__title';
+        title.textContent = `#${clan.rank} ${clan.clanName}`;
+        const sub = document.createElement('span');
+        sub.className = 'cr-clan-row__sub';
+        sub.textContent = `${clan.npcControlled ? 'NPC' : 'Player'} · ${clan.strongholds} SH · ${clan.outposts} OP${clan.underSiege ? ' · Under Siege' : ''}`;
+        info.append(title, sub);
+        left.appendChild(info);
+
+        const score = document.createElement('span');
+        score.className = 'cr-clan-row__score';
+        score.textContent = formatNumber(clan.score);
+
+        btn.append(left, score);
+        btn.addEventListener('click', () => {
+          if (selectedClanId === clan.clanId && !selectedNodeId) {
+            clearSelection();
+          } else {
+            selectClan(clan.clanId, true);
+          }
+        });
+        clanListEl.appendChild(btn);
+      }
+    }
+
+    function makeKv(label: string, value: string): HTMLElement {
+      const box = document.createElement('div');
+      box.className = 'cr-kv';
+      const l = document.createElement('span');
+      l.className = 'cr-kv__label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'cr-kv__value';
+      v.textContent = value;
+      box.append(l, v);
+      return box;
+    }
+
+    function renderInspector(): void {
+      if (!inspectorBodyEl || !inspectorHeadingEl || !inspectorClearBtn) return;
+      inspectorBodyEl.innerHTML = '';
+
+      if (selectedNodeId) {
+        const node = nodeById(selectedNodeId);
+        if (node) {
+          const owner = clanById(node.ownerClanId);
+          inspectorHeadingEl.textContent = node.type === 'STRONGHOLD' ? 'Stronghold' : 'Outpost';
+          inspectorClearBtn.hidden = false;
+
+          const top = document.createElement('div');
+          top.className = 'cr-clan-cell';
+          top.appendChild(createCrest(owner?.symbolId, owner?.clanName ?? node.name, 'md'));
+          const titleBox = document.createElement('div');
+          const nm = document.createElement('div');
+          nm.className = 'cr-clan-cell__name';
+          nm.textContent = node.name;
+          const bdg = document.createElement('div');
+          bdg.className = 'cr-clan-cell__badges';
+          bdg.appendChild(createBadge(node.type === 'STRONGHOLD' ? 'Stronghold' : 'Outpost', 'gold'));
+          if (node.underSiege) bdg.appendChild(createBadge('Under Siege', 'siege'));
+          if (node.siegeGraceUntilMs && node.siegeGraceUntilMs > Date.now()) {
+            bdg.appendChild(
+              createBadge(`Grace ${formatDurationCompact(node.siegeGraceUntilMs - Date.now())}`, 'ally'),
+            );
+          }
+          titleBox.append(nm, bdg);
+          top.appendChild(titleBox);
+          inspectorBodyEl.appendChild(top);
+
+          const kvGrid = document.createElement('div');
+          kvGrid.className = 'cr-inspector-kv';
+          kvGrid.append(
+            makeKv('Owner Clan', owner?.clanName ?? node.ownerClanId),
+            makeKv('Coordinates', `X: ${node.x}, Z: ${node.z}`),
+            makeKv('Tier', `Tier ${node.tier} · ${settlementTierLabel(node.tier)}`),
+            makeKv('Fortifications', defenceLevelLabel(node.defenceLevel)),
+            makeKv('Harvest Radius', `${atlas.grid?.harvestRadius ?? REALM_MAP_GRID.harvestRadius} blocks`),
+            makeKv('Status', node.underSiege ? 'Under Siege' : 'Holding'),
+          );
+          inspectorBodyEl.appendChild(kvGrid);
+
+          const actions = document.createElement('div');
+          actions.className = 'cr-input-row';
+          if (owner) {
+            const inspectClanBtn = document.createElement('button');
+            inspectClanBtn.type = 'button';
+            inspectClanBtn.className = 'cr-pill-btn is-active';
+            inspectClanBtn.textContent = `Inspect ${owner.clanName}`;
+            inspectClanBtn.addEventListener('click', () => selectClan(owner.clanId, false));
+            actions.appendChild(inspectClanBtn);
+          }
+          const centerBtn = document.createElement('button');
+          centerBtn.type = 'button';
+          centerBtn.className = 'cr-pill-btn';
+          centerBtn.textContent = 'Center map';
+          centerBtn.addEventListener('click', () => flyTo(node.x, node.z, Math.max(pxPerBlock, 0.35)));
+          actions.appendChild(centerBtn);
+          inspectorBodyEl.appendChild(actions);
+          return;
+        }
+      }
+
+      if (selectedClanId) {
+        const clan = clanById(selectedClanId);
+        if (clan) {
+          inspectorHeadingEl.textContent = `Clan #${clan.rank}`;
+          inspectorClearBtn.hidden = false;
+
+          const top = document.createElement('div');
+          top.className = 'cr-clan-cell';
+          top.appendChild(createCrest(clan.symbolId, clan.clanName, 'md'));
+          const titleBox = document.createElement('div');
+          const nm = document.createElement('div');
+          nm.className = 'cr-clan-cell__name';
+          nm.textContent = clan.clanName;
+          const bdg = document.createElement('div');
+          bdg.className = 'cr-clan-cell__badges';
+          bdg.appendChild(createBadge(clan.npcControlled ? 'NPC' : 'Player', clan.npcControlled ? 'npc' : 'player'));
+          if (clan.openToJoin && !clan.npcControlled) bdg.appendChild(createBadge('Open', 'open'));
+          if (clan.underSiege) bdg.appendChild(createBadge('Under Siege', 'siege'));
+          titleBox.append(nm, bdg);
+          top.appendChild(titleBox);
+          inspectorBodyEl.appendChild(top);
+
+          const kvGrid = document.createElement('div');
+          kvGrid.className = 'cr-inspector-kv';
+          kvGrid.append(
+            makeKv('Score', formatNumber(clan.score)),
+            makeKv('Rolling Power', formatNumber(clan.rollingPower)),
+            makeKv('Settlement Tier', `Tier ${clan.tier} · ${settlementTierLabel(clan.tier)}`),
+            makeKv('Members', `${clan.memberCount} / ${clan.maxMembers}`),
+          );
+          inspectorBodyEl.appendChild(kvGrid);
+
+          // Holdings list
+          const holdings = atlas.settlements.filter((s) => s.ownerClanId === clan.clanId);
+          if (holdings.length > 0) {
+            const hLabel = document.createElement('span');
+            hLabel.className = 'cr-kv__label';
+            hLabel.textContent = `Holdings (${holdings.length})`;
+            inspectorBodyEl.appendChild(hLabel);
+
+            const nodeList = document.createElement('div');
+            nodeList.className = 'cr-node-list';
+            for (const h of holdings) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'cr-node-btn';
+              const leftSpan = document.createElement('span');
+              leftSpan.textContent = `${h.name} (${h.type === 'STRONGHOLD' ? 'SH' : 'OP'} T${h.tier})`;
+              const rightSpan = document.createElement('span');
+              rightSpan.className = 'muted cr-num';
+              rightSpan.textContent = `${h.x}, ${h.z}`;
+              b.append(leftSpan, rightSpan);
+              b.addEventListener('click', () => selectSettlement(h.nodeId, true));
+              nodeList.appendChild(b);
+            }
+            inspectorBodyEl.appendChild(nodeList);
+          }
+
+          // Roads summary
+          const clanRoads = atlas.roads.filter((r) => r.ownerClanId === clan.clanId);
+          if (clanRoads.length > 0) {
+            const bestRoad = Math.max(...clanRoads.map((r) => r.level));
+            const rNote = document.createElement('p');
+            rNote.className = 'muted';
+            rNote.style.margin = '0';
+            rNote.style.fontSize = '0.8rem';
+            rNote.textContent = `Road network: ${clanRoads.length} linked route${clanRoads.length === 1 ? '' : 's'} (${roadLevelLabel(bestRoad)}).`;
+            inspectorBodyEl.appendChild(rNote);
+          }
+
+          // Diplomacy
+          const edges = atlas.diplomacy.filter(
+            (e) => e.fromClanId === clan.clanId || e.toClanId === clan.clanId,
+          );
+          if (edges.length > 0) {
+            const dLabel = document.createElement('span');
+            dLabel.className = 'cr-kv__label';
+            dLabel.textContent = 'Diplomacy';
+            inspectorBodyEl.appendChild(dLabel);
+
+            const dWrap = document.createElement('div');
+            dWrap.className = 'cr-diplo-summary';
+            for (const e of edges) {
+              const otherId = e.fromClanId === clan.clanId ? e.toClanId : e.fromClanId;
+              const otherName = clanById(otherId)?.clanName ?? otherId;
+              const isAlly = e.relation === 'ALLY';
+              dWrap.appendChild(createBadge(`${isAlly ? 'Ally' : 'Enemy'}: ${otherName}`, isAlly ? 'ally' : 'enemy'));
+            }
+            inspectorBodyEl.appendChild(dWrap);
+          }
+          return;
+        }
+      }
+
+      // Default overview state
+      inspectorHeadingEl.textContent = 'Inspector';
+      inspectorClearBtn.hidden = true;
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.style.margin = '0';
+      p.textContent =
+        'Click any Stronghold or Outpost on the map, or pick a clan below, to highlight its 400-block harvest radii, roads, and diplomacy.';
+      inspectorBodyEl.appendChild(p);
+    }
+
+    function selectClan(clanId: string, panToStronghold: boolean): void {
+      selectedClanId = clanId;
+      selectedNodeId = null;
+      updateFocusHud();
+      renderClanList();
+      renderInspector();
+      if (panToStronghold) {
+        const sh = clanStronghold(clanId);
+        if (sh) flyTo(sh.x, sh.z, Math.max(pxPerBlock, 0.28));
+      }
+      requestDraw();
+    }
+
+    function selectSettlement(nodeId: string, panToNode: boolean): void {
+      const node = nodeById(nodeId);
+      if (!node) return;
+      selectedNodeId = node.nodeId;
+      selectedClanId = node.ownerClanId;
+      updateFocusHud();
+      renderClanList();
+      renderInspector();
+      if (panToNode) {
+        flyTo(node.x, node.z, Math.max(pxPerBlock, 0.34));
+      }
+      requestDraw();
+    }
+
+    function clearSelection(): void {
+      selectedClanId = null;
+      selectedNodeId = null;
+      updateFocusHud();
+      renderClanList();
+      renderInspector();
+      requestDraw();
+    }
+
+    function renderAllSidebar(): void {
+      if (hudRealmEl) {
+        hudRealmEl.innerHTML = '';
+        const strong = document.createElement('strong');
+        strong.style.color = 'var(--gold-bright, #fce3a2)';
+        strong.textContent = atlas.realmName;
+        const meta = document.createElement('span');
+        meta.className = 'muted';
+        meta.style.marginLeft = '0.45rem';
+        meta.textContent = '5,760 × 4,320 playable';
+        hudRealmEl.append(strong, meta);
+      }
+      renderSieges();
+      renderFieldBattles();
+      renderClanList();
+      renderInspector();
+      updateFocusHud();
+    }
+
+    // ── Layer Toggles & Controls ──
+    document.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.layer as keyof typeof layers;
+        if (!(key in layers)) return;
+        layers[key] = !layers[key];
+        btn.setAttribute('aria-pressed', layers[key] ? 'true' : 'false');
+        requestDraw();
+      });
+    });
+
+    document.querySelector<HTMLButtonElement>('[data-zoom-in]')?.addEventListener('click', () => {
+      zoomAroundScreen(viewW / 2, viewH / 2, 1.45);
+    });
+    document.querySelector<HTMLButtonElement>('[data-zoom-out]')?.addEventListener('click', () => {
+      zoomAroundScreen(viewW / 2, viewH / 2, 1 / 1.45);
+    });
+    document.querySelector<HTMLButtonElement>('[data-zoom-fit]')?.addEventListener('click', () => {
+      fitToRealm(true);
+    });
+    document.querySelector<HTMLButtonElement>('[data-clear-focus]')?.addEventListener('click', clearSelection);
+    inspectorClearBtn?.addEventListener('click', clearSelection);
+
+    clanSearchInput?.addEventListener('input', () => {
+      clanSearch = clanSearchInput.value;
+      renderClanList();
+    });
+
+    clanTypeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        clanTypeFilter = (btn.dataset.atlasType as typeof clanTypeFilter) ?? 'all';
+        clanTypeBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        renderClanList();
+      });
+    });
+
+    // ── Pointer Pan, Pinch Zoom, Wheel Zoom & Click Selection ──
+    const activePointers = new Map<number, { x: number; y: number }>();
+    let dragPointerId: number | null = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragMoved = false;
+    let lastPinchDist = 0;
+
+    function canvasPoint(e: PointerEvent | MouseEvent | WheelEvent): { sx: number; sy: number } {
+      const rect = canvas!.getBoundingClientRect();
+      return { sx: e.clientX - rect.left, sy: e.clientY - rect.top };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      const pt = canvasPoint(e);
+      activePointers.set(e.pointerId, { x: pt.sx, y: pt.sy });
+
+      if (activePointers.size === 1) {
+        dragPointerId = e.pointerId;
+        dragStartX = pt.sx;
+        dragStartY = pt.sy;
+        dragMoved = false;
+        flight = null;
+      } else if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        dragPointerId = null;
+        dragMoved = true;
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const pt = canvasPoint(e);
+      const world = screenToWorld(pt.sx, pt.sy);
+      updateCoordsReadout(world.wx, world.wz);
+
+      if (activePointers.has(e.pointerId)) {
+        const prev = activePointers.get(e.pointerId)!;
+        activePointers.set(e.pointerId, { x: pt.sx, y: pt.sy });
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          if (lastPinchDist > 0 && dist > 0) {
+            const midX = (pts[0].x + pts[1].x) / 2;
+            const midY = (pts[0].y + pts[1].y) / 2;
+            zoomAroundScreen(midX, midY, dist / lastPinchDist);
+          }
+          lastPinchDist = dist;
+          return;
+        }
+
+        if (dragPointerId === e.pointerId) {
+          const dx = pt.sx - prev.x;
+          const dy = pt.sy - prev.y;
+          if (Math.hypot(pt.sx - dragStartX, pt.sy - dragStartY) > 6) {
+            dragMoved = true;
+          }
+          if (dragMoved) {
+            centerX -= dx / pxPerBlock;
+            centerZ -= dy / pxPerBlock;
+            clampCamera();
+            requestDraw();
+          }
+          return;
+        }
+      }
+
+      // Hover hit test
+      const hit = findSettlementAt(pt.sx, pt.sy);
+      const nextHover = hit ? hit.nodeId : null;
+      if (nextHover !== hoveredNodeId) {
+        hoveredNodeId = nextHover;
+        canvas.classList.toggle('is-hovering', hoveredNodeId !== null);
+        requestDraw();
+      }
+    });
+
+    function endPointer(e: PointerEvent): void {
+      const wasPrimary = dragPointerId === e.pointerId;
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) lastPinchDist = 0;
+      if (wasPrimary) {
+        dragPointerId = null;
+        if (!dragMoved) {
+          const pt = canvasPoint(e);
+          const hit = findSettlementAt(pt.sx, pt.sy);
+          if (hit) {
+            selectSettlement(hit.nodeId, false);
+          } else {
+            clearSelection();
+          }
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const pt = canvasPoint(e);
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        zoomAroundScreen(pt.sx, pt.sy, factor);
+      },
+      { passive: false },
+    );
+
+    canvas.addEventListener('dblclick', (e) => {
+      const pt = canvasPoint(e);
+      zoomAroundScreen(pt.sx, pt.sy, 1.7);
+    });
+
+    // Keyboard Pan / Zoom / Reset
+    canvas.addEventListener('keydown', (e) => {
+      const panBlocks = 160 / Math.max(0.08, pxPerBlock);
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        centerX -= panBlocks * 0.25;
+        clampCamera();
+        updateCoordsReadout(centerX, centerZ);
+        requestDraw();
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        centerX += panBlocks * 0.25;
+        clampCamera();
+        updateCoordsReadout(centerX, centerZ);
+        requestDraw();
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        centerZ -= panBlocks * 0.25;
+        clampCamera();
+        updateCoordsReadout(centerX, centerZ);
+        requestDraw();
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        centerZ += panBlocks * 0.25;
+        clampCamera();
+        updateCoordsReadout(centerX, centerZ);
+        requestDraw();
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        zoomAroundScreen(viewW / 2, viewH / 2, 1.35);
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        zoomAroundScreen(viewW / 2, viewH / 2, 1 / 1.35);
+      } else if (e.key === '0') {
+        e.preventDefault();
+        fitToRealm(true);
+      } else if (e.key === 'Escape') {
+        clearSelection();
+      }
+    });
+
+    // ResizeObserver for crisp layout on desktop & mobile
+    const shell = document.querySelector<HTMLElement>('[data-map-shell]');
+    let initializedCamera = false;
+    function syncSize(): void {
+      if (!shell) return;
+      const rect = shell.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      viewW = rect.width;
+      viewH = rect.height;
+      minZoom = computeFitScale() * 0.72;
+      if (!initializedCamera) {
+        initializedCamera = true;
+        fitToRealm(false);
+        applyUrlFocus();
+      } else {
+        clampCamera();
+        updateScaleBar();
+        requestDraw();
+      }
+    }
+
+    function applyUrlFocus(): void {
+      const params = new URLSearchParams(window.location.search);
+      const clanParam = params.get('clan');
+      if (clanParam && clanById(clanParam)) {
+        selectClan(clanParam, true);
+      }
+    }
+
+    if (typeof ResizeObserver !== 'undefined' && shell) {
+      new ResizeObserver(syncSize).observe(shell);
+    }
+    window.addEventListener('resize', syncSize);
+
+    // Initial preview render
+    renderAllSidebar();
+    loadOverviewImage(boot.previewOverviewUrl);
+    syncSize();
+
+    // ── Live Realm Atlas Hydration (ONLY when apiBaseUrl !== '') ──
+    if (!isLiveConfigured) return;
+
+    async function loadLiveRealm(realm: ServerQueryRealm): Promise<boolean> {
+      if (!realm.realmId) return false;
+      const data = await fetchJsonSafe<RealmAtlasResponse>(realmAtlasUrl(apiBase, realm.realmId));
+      if (!data || !Array.isArray(data.settlements)) return false;
+
+      atlas = {
+        ...data,
+        isPreview: false,
+        overviewRevision: data.overviewRevision ?? realm.overviewRevision,
+      };
+      isLiveRealm = true;
+      tileIndexLoadedForRealm = null;
+      tileRevisionMap.clear();
+      tileCache.clear();
+      selectedClanId = null;
+      selectedNodeId = null;
+
+      loadOverviewImage(realmOverviewUrl(apiBase, atlas.realmId, atlas.overviewRevision));
+      renderAllSidebar();
+      fitToRealm(false);
+      applyUrlFocus();
+      return true;
+    }
+
+    void (async () => {
+      const query = await fetchJsonSafe<ServerQueryResponse>(queryUrl(apiBase));
+      liveRealms = (query?.realms ?? []).filter((r) => Boolean(r.realmId));
+
+      if (liveRealms.length === 0) {
+        if (bannerEl && bannerPillEl && bannerTextEl) {
+          bannerEl.classList.remove('cr-preview-banner--live');
+          bannerPillEl.textContent = 'Telemetry Offline';
+          bannerTextEl.textContent =
+            'Live atlas telemetry did not respond. Showing interactive sample map until the server reconnects.';
+        }
+        return;
+      }
+
+      if (realmSelectEl) {
+        realmSelectEl.innerHTML = '';
+        for (const r of liveRealms) {
+          const opt = document.createElement('option');
+          opt.value = r.realmId ?? '';
+          opt.textContent = `${r.displayName} (${r.phase})`;
+          realmSelectEl.appendChild(opt);
+        }
+        realmSelectEl.hidden = liveRealms.length <= 1;
+        realmSelectEl.addEventListener('change', () => {
+          const found = liveRealms.find((r) => r.realmId === realmSelectEl.value);
+          if (found) void loadLiveRealm(found);
+        });
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const requestedRealmId = params.get('realm');
+      const initialRealm =
+        (requestedRealmId ? liveRealms.find((r) => r.realmId === requestedRealmId) : undefined) ??
+        liveRealms.find((r) => r.phase === 'ACTIVE') ??
+        liveRealms[0];
+
+      if (realmSelectEl && initialRealm.realmId) {
+        realmSelectEl.value = initialRealm.realmId;
+      }
+
+      const ok = await loadLiveRealm(initialRealm);
+      if (bannerEl && bannerPillEl && bannerTextEl) {
+        if (ok) {
+          bannerEl.classList.add('cr-preview-banner--live');
+          bannerPillEl.textContent = 'Live Atlas';
+          bannerTextEl.textContent = `Connected to ${query?.serverName ?? 'Contested Realms'} — live public holdings, road networks, diplomacy, and active sieges.`;
+        } else {
+          bannerEl.classList.remove('cr-preview-banner--live');
+          bannerPillEl.textContent = 'Telemetry Offline';
+          bannerTextEl.textContent =
+            'Live atlas data could not be loaded for this realm. Showing interactive sample map.';
+        }
+      }
+    })();
+  }
+</script>

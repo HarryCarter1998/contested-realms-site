@@ -31,4 +31,11 @@ export const site = {
    * Public source. Leave '' while the game repository is private.
    */
   sourceUrl: '',
+
+  /**
+   * Public read-only server telemetry & companion API origin (no trailing slash),
+   * e.g. 'https://api.contestedrealms.com'. Leave '' pre-launch so LiveStatusStrip,
+   * /realms/, and /atlas/ run in honest static preview mode with zero live fetch calls.
+   */
+  apiBaseUrl: '',
 } as const;

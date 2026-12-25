@@ -1,0 +1,1459 @@
+---
+import Base from '../../layouts/Base.astro';
+import '../../styles/companion.css';
+import { site } from '../../config/site';
+import { STATIC_ARCHIVED_CAMPAIGNS, PREVIEW_CAMPAIGNS } from '../../data/campaigns';
+import {
+  normalizeApiBaseUrl,
+  clanSymbolPath,
+  settlementTierLabel,
+  titleQualityClass,
+  formatNumber,
+  PREVIEW_QUERY_REALM,
+  PREVIEW_REALM_ATLAS,
+  PREVIEW_HALL_OF_FAME,
+  PREVIEW_OVERVIEW_IMAGE,
+  REALM_MAP_GRID,
+} from '../../lib/realmApi';
+
+const apiBase = normalizeApiBaseUrl(site.apiBaseUrl);
+const isLiveConfigured = apiBase.length > 0;
+
+// Initial server-rendered state (preview fixtures pre-launch; live client hydrates when apiBaseUrl is set)
+const initialAtlas = PREVIEW_REALM_ATLAS;
+const initialHasRealArchive = STATIC_ARCHIVED_CAMPAIGNS.length > 0;
+const initialCampaigns = initialHasRealArchive ? [...STATIC_ARCHIVED_CAMPAIGNS] : [...PREVIEW_CAMPAIGNS];
+const initialCampaign = initialCampaigns[0] ?? null;
+const initialHof = PREVIEW_HALL_OF_FAME;
+
+const bootstrapPayload = JSON.stringify({
+  apiBase,
+  staticCampaigns: STATIC_ARCHIVED_CAMPAIGNS,
+  previewCampaigns: PREVIEW_CAMPAIGNS,
+  previewRealm: PREVIEW_QUERY_REALM,
+  previewAtlas: PREVIEW_REALM_ATLAS,
+  previewHof: PREVIEW_HALL_OF_FAME,
+}).replace(/</g, '\\u003c');
+
+function countDiplomacy(clanId: string) {
+  let allies = 0;
+  let enemies = 0;
+  for (const edge of initialAtlas.diplomacy) {
+    if (edge.fromClanId === clanId || edge.toClanId === clanId) {
+      if (edge.relation === 'ALLY') allies++;
+      else if (edge.relation === 'ENEMY') enemies++;
+    }
+  }
+  return { allies, enemies };
+}
+
+function initialCrestLetters(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return name.slice(0, 2).toUpperCase();
+}
+---
+
+<Base
+  title="Hall of Realms & Leaderboards"
+  description="Active realm clan standings, permanent records of concluded campaigns, and all-time player medals for Contested Realms."
+>
+  <div class="cr-companion">
+    <section class="cr-page-head">
+      <div class="container">
+        <div class="cr-page-head__row">
+          <div>
+            <p class="eyebrow">Realm Ledger</p>
+            <h1>Hall of Realms &amp; Leaderboards</h1>
+            <p class="cr-page-head__lede">
+              Active clan standings, permanent chronicles of concluded campaigns, and all-time
+              medal tallies across every realm.
+            </p>
+          </div>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="/atlas/">Open Realm Atlas</a>
+            <a class="btn" href="/wiki/realms-and-rewards/">Payout rules</a>
+          </div>
+        </div>
+
+        <div
+          class:list={['cr-preview-banner', isLiveConfigured && 'cr-preview-banner--live']}
+          data-mode-banner
+          role="status"
+        >
+          <span class="cr-preview-banner__pill" data-mode-pill>
+            {isLiveConfigured ? 'Live Telemetry' : 'Interactive Preview'}
+          </span>
+          <span class="cr-preview-banner__text" data-mode-text>
+            {isLiveConfigured
+              ? 'Connecting to live server standings, archived campaigns, and Hall of Fame telemetry.'
+              : 'Sample realm preview — connects to live server telemetry when a realm opens. No real player standings or concluded seasons exist yet.'}
+          </span>
+        </div>
+
+        <div class="cr-tabs" role="tablist" aria-label="Hall of Realms sections">
+          <button
+            type="button"
+            class="cr-tab"
+            role="tab"
+            id="tab-active"
+            aria-controls="panel-active"
+            aria-selected="true"
+            data-tab="active"
+          >
+            Active Realms
+          </button>
+          <button
+            type="button"
+            class="cr-tab"
+            role="tab"
+            id="tab-archive"
+            aria-controls="panel-archive"
+            aria-selected="false"
+            tabindex="-1"
+            data-tab="archive"
+          >
+            Hall of Realms
+          </button>
+          <button
+            type="button"
+            class="cr-tab"
+            role="tab"
+            id="tab-hall-of-fame"
+            aria-controls="panel-hall-of-fame"
+            aria-selected="false"
+            tabindex="-1"
+            data-tab="hall-of-fame"
+          >
+            Hall of Fame
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 1.75rem;">
+      <div class="container">
+        <!-- TAB 1: Active Realms Leaderboard -->
+        <div id="panel-active" class="cr-tabpanel" role="tabpanel" aria-labelledby="tab-active">
+          <div class="cr-panel" style="margin-bottom: 1.25rem;">
+            <div class="cr-realm-bar">
+              <div>
+                <h2 class="cr-realm-bar__title" data-active-realm-name>
+                  {initialAtlas.realmName}
+                </h2>
+                <div class="cr-realm-bar__meta" style="margin-top: 0.4rem;" data-active-realm-badges>
+                  <span class="cr-badge cr-badge--open">{initialAtlas.phase ?? 'ACTIVE'}</span>
+                  <span class="cr-badge">Speed {initialAtlas.speed ?? 1}×</span>
+                  <span class="cr-badge">Resources {initialAtlas.resourceMultiplier ?? 1}×</span>
+                  <span class="cr-badge">{initialAtlas.breakable === false ? 'Protected' : 'Breakable'}</span>
+                  {initialAtlas.activeSieges.length > 0 && (
+                    <span class="cr-badge cr-badge--siege">
+                      {initialAtlas.activeSieges.length} Active Siege{initialAtlas.activeSieges.length === 1 ? '' : 's'}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div class="cr-input-row">
+                <label class="cr-sr-only" for="active-realm-select">Select realm</label>
+                <select id="active-realm-select" class="cr-select" hidden data-realm-select>
+                  <option value={initialAtlas.realmId}>{initialAtlas.realmName}</option>
+                </select>
+                <a class="btn btn--primary" href="/atlas/" data-inspect-atlas-link>
+                  Inspect on Atlas
+                </a>
+              </div>
+            </div>
+
+            <div class="cr-controls-row" style="margin-bottom: 0;">
+              <div class="cr-filter-group" role="group" aria-label="Filter clans">
+                <button type="button" class="cr-pill-btn is-active" aria-pressed="true" data-clan-filter="all">
+                  All clans
+                </button>
+                <button type="button" class="cr-pill-btn" aria-pressed="false" data-clan-filter="player">
+                  Player
+                </button>
+                <button type="button" class="cr-pill-btn" aria-pressed="false" data-clan-filter="npc">
+                  NPC
+                </button>
+                <button type="button" class="cr-pill-btn" aria-pressed="false" data-clan-filter="open">
+                  Open to join
+                </button>
+              </div>
+
+              <div class="cr-input-row">
+                <label class="cr-sr-only" for="active-clan-search">Search clans</label>
+                <input
+                  id="active-clan-search"
+                  class="cr-input"
+                  type="search"
+                  placeholder="Filter by clan name…"
+                  autocomplete="off"
+                  data-clan-search
+                />
+                <label class="cr-sr-only" for="active-clan-sort">Sort clans</label>
+                <select id="active-clan-sort" class="cr-select" data-clan-sort>
+                  <option value="rank">Sort: Rank</option>
+                  <option value="power">Sort: Rolling Power</option>
+                  <option value="settlements">Sort: Settlements</option>
+                  <option value="members">Sort: Members</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="cr-table-wrap">
+            <table class="cr-table cr-table--responsive" aria-label="Active realm clan leaderboard">
+              <thead>
+                <tr>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Clan</th>
+                  <th scope="col">Tier</th>
+                  <th scope="col" class="is-num">Score</th>
+                  <th scope="col" class="is-num">Rolling Power</th>
+                  <th scope="col">Settlements</th>
+                  <th scope="col" class="is-num">Roster</th>
+                  <th scope="col">Diplomacy</th>
+                  <th scope="col">Atlas</th>
+                </tr>
+              </thead>
+              <tbody data-leaderboard-body>
+                {initialAtlas.leaderboard.map((clan) => {
+                  const diplo = countDiplomacy(clan.clanId);
+                  return (
+                    <tr>
+                      <td data-label="Rank">
+                        <span class:list={['cr-rank-num', clan.rank <= 3 && `cr-rank-num--${clan.rank}`]}>
+                          #{clan.rank}
+                        </span>
+                      </td>
+                      <td data-label="Clan" data-primary="true">
+                        <div class="cr-clan-cell">
+                          <span class="cr-crest" aria-hidden="true">
+                            <img
+                              src={clanSymbolPath(clan.symbolId)}
+                              width="30"
+                              height="30"
+                              alt=""
+                              loading="lazy"
+                              onerror="this.parentElement?.classList.add('cr-crest--broken')"
+                            />
+                            <span class="cr-crest__fallback">{initialCrestLetters(clan.clanName)}</span>
+                          </span>
+                          <div>
+                            <div class="cr-clan-cell__name">{clan.clanName}</div>
+                            <div class="cr-clan-cell__badges">
+                              <span class:list={['cr-badge', clan.npcControlled ? 'cr-badge--npc' : 'cr-badge--player']}>
+                                {clan.npcControlled ? 'NPC' : 'Player'}
+                              </span>
+                              {clan.openToJoin && !clan.npcControlled && (
+                                <span class="cr-badge cr-badge--open">Open</span>
+                              )}
+                              {clan.underSiege && <span class="cr-badge cr-badge--siege">Under Siege</span>}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td data-label="Tier">
+                        Tier {clan.tier} · {settlementTierLabel(clan.tier)}
+                      </td>
+                      <td data-label="Score" class="is-num cr-score-val">
+                        {formatNumber(clan.score)}
+                      </td>
+                      <td data-label="Rolling Power" class="is-num">
+                        {formatNumber(clan.rollingPower)}
+                      </td>
+                      <td data-label="Settlements">
+                        {clan.strongholds} SH · {clan.outposts} OP
+                      </td>
+                      <td data-label="Roster" class="is-num">
+                        {clan.memberCount}/{clan.maxMembers}
+                      </td>
+                      <td data-label="Diplomacy">
+                        <div class="cr-diplo-summary">
+                          {diplo.allies > 0 && (
+                            <span class="cr-badge cr-badge--ally">
+                              {diplo.allies} {diplo.allies === 1 ? 'Ally' : 'Allies'}
+                            </span>
+                          )}
+                          {diplo.enemies > 0 && (
+                            <span class="cr-badge cr-badge--enemy">
+                              {diplo.enemies} {diplo.enemies === 1 ? 'Enemy' : 'Enemies'}
+                            </span>
+                          )}
+                          {diplo.allies === 0 && diplo.enemies === 0 && (
+                            <span class="muted" style="font-size: 0.82rem;">Neutral</span>
+                          )}
+                        </div>
+                      </td>
+                      <td data-label="Atlas">
+                        <a class="cr-inline-link" href={`/atlas/?clan=${encodeURIComponent(clan.clanId)}`}>
+                          Locate →
+                        </a>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 2: Past Campaigns Archive ("Hall of Realms") -->
+        <div id="panel-archive" class="cr-tabpanel" role="tabpanel" aria-labelledby="tab-archive" hidden>
+          <p class="cr-archive-note" data-archive-note>
+            {initialHasRealArchive
+              ? 'Permanent records of concluded realms, sealed when each campaign ends.'
+              : 'No public realms have concluded yet. As each season ends, its final standings, curated clan highlights, and map record are archived here permanently. Below is a sample chronicle preview showing the archive layout.'}
+          </p>
+
+          <div class="cr-archive-layout">
+            <aside class="cr-archive-list" aria-label="Archived campaigns" data-archive-list>
+              {initialCampaigns.map((camp, idx) => (
+                <button
+                  type="button"
+                  class:list={['cr-campaign-btn', idx === 0 && 'is-active']}
+                  data-campaign-id={camp.realmId}
+                >
+                  <span class="cr-campaign-btn__name">{camp.realmName}</span>
+                  <span class="cr-campaign-btn__meta">
+                    {camp.isPreview ? 'Sample archive layout' : `Rules v${camp.rulesVersion} · ${camp.standings.length} clans`}
+                  </span>
+                </button>
+              ))}
+            </aside>
+
+            <div class="cr-chronicle cr-panel" data-archive-detail>
+              {initialCampaign && (
+                <>
+                  <div class="cr-chronicle__head">
+                    <div>
+                      <h2>{initialCampaign.realmName}</h2>
+                      <p class="muted" style="margin: 0; font-size: 0.86rem;">
+                        {initialCampaign.isPreview
+                          ? 'Interactive sample preview — real campaign timestamps and final rosters appear here once a realm concludes.'
+                          : `Final sealed chronicle · ${initialCampaign.standings.length} ranked clans`}
+                      </p>
+                    </div>
+                    <div class="cr-rules-row">
+                      {initialCampaign.isPreview && <span class="cr-badge cr-badge--parchment">Sample Preview</span>}
+                      <span class="cr-badge">Rules v{initialCampaign.rulesVersion}</span>
+                      {initialCampaign.speed !== undefined && <span class="cr-badge">Speed {initialCampaign.speed}×</span>}
+                      {initialCampaign.resourceMultiplier !== undefined && (
+                        <span class="cr-badge">Resources {initialCampaign.resourceMultiplier}×</span>
+                      )}
+                      {initialCampaign.breakable !== undefined && (
+                        <span class="cr-badge">{initialCampaign.breakable ? 'Breakable' : 'Protected'}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div class="cr-podium">
+                    {initialCampaign.standings.slice(0, 3).map((s) => (
+                      <article class:list={['cr-podium-card', s.rank === 1 && 'cr-podium-card--1']}>
+                        <div class="cr-podium-card__top">
+                          <span class:list={['cr-rank-num', `cr-rank-num--${s.rank}`]}>#{s.rank}</span>
+                          <span class="cr-crest" aria-hidden="true">
+                            <img
+                              src={clanSymbolPath(s.symbolId)}
+                              width="30"
+                              height="30"
+                              alt=""
+                              loading="lazy"
+                              onerror="this.parentElement?.classList.add('cr-crest--broken')"
+                            />
+                            <span class="cr-crest__fallback">{initialCrestLetters(s.clanName)}</span>
+                          </span>
+                          <div>
+                            <h3 class="cr-podium-card__name">{s.clanName}</h3>
+                            <span class="cr-podium-card__score">{formatNumber(s.score)} pts</span>
+                          </div>
+                        </div>
+                        {s.npcControlled ? (
+                          <span class="cr-badge cr-badge--npc" style="width: fit-content;">NPC Clan</span>
+                        ) : (
+                          s.memberNames.length > 0 && (
+                            <p class="muted" style="margin: 0; font-size: 0.78rem;">
+                              Roster: {s.memberNames.join(', ')}
+                            </p>
+                          )
+                        )}
+                        {s.highlights.length > 0 && (
+                          <ul class="cr-podium-card__highlights">
+                            {s.highlights.map((h) => <li>{h}</li>)}
+                          </ul>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+
+                  {initialCampaign.hasOverview && (
+                    <figure class="cr-chronicle-map" style="margin: 0;">
+                      <div class="cr-chronicle-map__head">
+                        <strong>Final Realm Cartography</strong>
+                        <span class="muted">
+                          {initialCampaign.publicLocations.length} recorded settlements
+                        </span>
+                      </div>
+                      <div class="cr-chronicle-map__stage">
+                        <img
+                          class="cr-chronicle-map__img"
+                          src={PREVIEW_OVERVIEW_IMAGE}
+                          width={REALM_MAP_GRID.overviewWidth}
+                          height={REALM_MAP_GRID.overviewHeight}
+                          alt="Overhead map of a Contested Realms island showing Heartlands, Desert, Tundra, Jungle and Autumn Plains biomes surrounded by ocean."
+                          loading="lazy"
+                        />
+                        <svg
+                          class="cr-chronicle-map__overlay"
+                          viewBox={`0 0 ${REALM_MAP_GRID.overviewWidth} ${REALM_MAP_GRID.overviewHeight}`}
+                          aria-label="Recorded settlement markers"
+                        >
+                          {initialCampaign.publicLocations.map((loc) => {
+                            const cx = (loc.x - REALM_MAP_GRID.minBlockX) / REALM_MAP_GRID.overviewBlocksPerPx;
+                            const cy = (loc.z - REALM_MAP_GRID.minBlockZ) / REALM_MAP_GRID.overviewBlocksPerPx;
+                            const isStronghold = loc.type === 'STRONGHOLD';
+                            return (
+                              <g transform={`translate(${cx}, ${cy})`}>
+                                <title>{`${loc.name} (${loc.ownerClanName} · ${isStronghold ? 'Stronghold' : 'Outpost'} Tier ${loc.tier}) at (${loc.x}, ${loc.z})`}</title>
+                                <circle
+                                  r={isStronghold ? 14 : 9}
+                                  fill={isStronghold ? '#120b07' : '#2e2016'}
+                                  stroke={isStronghold ? '#fce3a2' : '#be914d'}
+                                  stroke-width={isStronghold ? 3.5 : 2.5}
+                                />
+                                <circle
+                                  r={isStronghold ? 5 : 3.5}
+                                  fill={isStronghold ? '#e8c26d' : '#cbb48a'}
+                                />
+                              </g>
+                            );
+                          })}
+                        </svg>
+                      </div>
+                      <figcaption class="cr-chronicle-map__caption">
+                        <span>Gold beacons mark Strongholds; bronze pins mark Outposts (exact 4 blocks/px map projection).</span>
+                        <span>Public holdings only</span>
+                      </figcaption>
+                    </figure>
+                  )}
+
+                  <div class="cr-table-wrap">
+                    <table class="cr-table cr-table--responsive" aria-label="Campaign final standings">
+                      <thead>
+                        <tr>
+                          <th scope="col">Place</th>
+                          <th scope="col">Clan</th>
+                          <th scope="col" class="is-num">Final Score</th>
+                          <th scope="col">Final Roster</th>
+                          <th scope="col">Highlights</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {initialCampaign.standings.map((s) => (
+                          <tr>
+                            <td data-label="Place">
+                              <span class:list={['cr-rank-num', s.rank <= 3 && `cr-rank-num--${s.rank}`]}>#{s.rank}</span>
+                            </td>
+                            <td data-label="Clan" data-primary="true">
+                              <div class="cr-clan-cell">
+                                <span class="cr-crest" aria-hidden="true">
+                                  <img
+                                    src={clanSymbolPath(s.symbolId)}
+                                    width="30"
+                                    height="30"
+                                    alt=""
+                                    loading="lazy"
+                                    onerror="this.parentElement?.classList.add('cr-crest--broken')"
+                                  />
+                                  <span class="cr-crest__fallback">{initialCrestLetters(s.clanName)}</span>
+                                </span>
+                                <div>
+                                  <div class="cr-clan-cell__name">{s.clanName}</div>
+                                  <div class="cr-clan-cell__badges">
+                                    <span class:list={['cr-badge', s.npcControlled ? 'cr-badge--npc' : 'cr-badge--player']}>
+                                      {s.npcControlled ? 'NPC' : 'Player'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td data-label="Final Score" class="is-num cr-score-val">{formatNumber(s.score)}</td>
+                            <td data-label="Final Roster">
+                              {s.npcControlled ? (
+                                <span class="muted">Computer-run clan</span>
+                              ) : s.memberNames.length > 0 ? (
+                                s.memberNames.join(', ')
+                              ) : (
+                                <span class="muted">—</span>
+                              )}
+                            </td>
+                            <td data-label="Highlights">
+                              {s.highlights.length > 0 ? s.highlights.join(' · ') : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: All-Time Hall of Fame -->
+        <div id="panel-hall-of-fame" class="cr-tabpanel" role="tabpanel" aria-labelledby="tab-hall-of-fame" hidden>
+          <div class="cr-panel" style="margin-bottom: 1.25rem;">
+            <div class="cr-controls-row" style="margin-bottom: 0;">
+              <div>
+                <h2 class="cr-realm-bar__title" style="margin-bottom: 0.25rem;">All-Time Medal Tally</h2>
+                <p class="muted" style="margin: 0; font-size: 0.86rem;" data-hof-note>
+                  {isLiveConfigured
+                    ? 'Medals earned across every concluded public campaign.'
+                    : 'Sample preview table — player medals, equipped titles, and campaign counts accumulate here automatically after public realms conclude.'}
+                </p>
+              </div>
+              <div class="cr-input-row">
+                <label class="cr-sr-only" for="hof-search">Search Hall of Fame</label>
+                <input
+                  id="hof-search"
+                  class="cr-input"
+                  type="search"
+                  placeholder="Search player or title…"
+                  autocomplete="off"
+                  data-hof-search
+                />
+                <label class="cr-sr-only" for="hof-sort">Sort Hall of Fame</label>
+                <select id="hof-sort" class="cr-select" data-hof-sort>
+                  <option value="winner">Sort: Winner medals</option>
+                  <option value="top3">Sort: Top 3 finishes</option>
+                  <option value="top10">Sort: Top 10 finishes</option>
+                  <option value="campaigns">Sort: Campaigns played</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="cr-table-wrap">
+            <table class="cr-table cr-table--responsive" aria-label="All-time Hall of Fame medal leaderboard">
+              <thead>
+                <tr>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Player &amp; Title</th>
+                  <th scope="col" class="is-num">Winner</th>
+                  <th scope="col" class="is-num">Top 3</th>
+                  <th scope="col" class="is-num">Top 5</th>
+                  <th scope="col" class="is-num">Top 10</th>
+                  <th scope="col" class="is-num">Campaigns</th>
+                </tr>
+              </thead>
+              <tbody data-hof-body>
+                {initialHof.entries.map((entry, i) => {
+                  const rank = entry.rank ?? i + 1;
+                  return (
+                    <tr>
+                      <td data-label="Rank">
+                        <span class:list={['cr-rank-num', rank <= 3 && `cr-rank-num--${rank}`]}>#{rank}</span>
+                      </td>
+                      <td data-label="Player & Title" data-primary="true">
+                        <div>
+                          <div class="cr-clan-cell__name">{entry.playerName}</div>
+                          {entry.equippedTitle && (
+                            <div class={titleQualityClass(entry.titleQuality)} style="font-size: 0.8rem; font-weight: 600;">
+                              {entry.equippedTitle}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td data-label="Winner" class="is-num">
+                        <span class:list={['cr-medal', entry.medals.winner > 0 ? 'cr-medal--winner' : 'cr-medal--zero']}>
+                          {entry.medals.winner}
+                        </span>
+                      </td>
+                      <td data-label="Top 3" class="is-num">
+                        <span class:list={['cr-medal', entry.medals.top3 > 0 ? 'cr-medal--top3' : 'cr-medal--zero']}>
+                          {entry.medals.top3}
+                        </span>
+                      </td>
+                      <td data-label="Top 5" class="is-num">
+                        <span class:list={['cr-medal', entry.medals.top5 === 0 && 'cr-medal--zero']}>
+                          {entry.medals.top5}
+                        </span>
+                      </td>
+                      <td data-label="Top 10" class="is-num">
+                        <span class:list={['cr-medal', entry.medals.top10 === 0 && 'cr-medal--zero']}>
+                          {entry.medals.top10}
+                        </span>
+                      </td>
+                      <td data-label="Campaigns" class="is-num">{entry.campaignsPlayed}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="application/json" id="realms-bootstrap" set:html={bootstrapPayload} />
+</Base>
+
+<script>
+  import {
+    REALM_MAP_GRID,
+    PREVIEW_OVERVIEW_IMAGE,
+    clanSymbolPath,
+    settlementTierLabel,
+    titleQualityClass,
+    formatNumber,
+    formatEpochDate,
+    formatDurationCompact,
+    fetchJsonSafe,
+    queryUrl,
+    realmAtlasUrl,
+    campaignsListUrl,
+    campaignDetailUrl,
+    campaignOverviewUrl,
+    hallOfFameUrl,
+    type ServerQueryResponse,
+    type ServerQueryRealm,
+    type RealmAtlasResponse,
+    type CampaignArchiveRecord,
+    type HallOfFameResponse,
+    type HallOfFameEntry,
+  } from '../../lib/realmApi';
+
+  interface RealmsBootstrap {
+    apiBase: string;
+    staticCampaigns: CampaignArchiveRecord[];
+    previewCampaigns: CampaignArchiveRecord[];
+    previewRealm: ServerQueryRealm;
+    previewAtlas: RealmAtlasResponse;
+    previewHof: HallOfFameResponse;
+  }
+
+  const bootstrapEl = document.getElementById('realms-bootstrap');
+  if (bootstrapEl && bootstrapEl.textContent) {
+    const boot = JSON.parse(bootstrapEl.textContent) as RealmsBootstrap;
+    initHallOfRealms(boot);
+  }
+
+  function initials(name: string): string {
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  }
+
+  function createCrest(symbolId: string | undefined, clanName: string): HTMLElement {
+    const wrap = document.createElement('span');
+    wrap.className = 'cr-crest';
+    wrap.setAttribute('aria-hidden', 'true');
+
+    const img = document.createElement('img');
+    img.src = clanSymbolPath(symbolId);
+    img.width = 30;
+    img.height = 30;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => wrap.classList.add('cr-crest--broken'));
+
+    const fb = document.createElement('span');
+    fb.className = 'cr-crest__fallback';
+    fb.textContent = initials(clanName);
+
+    wrap.append(img, fb);
+    return wrap;
+  }
+
+  function createBadge(text: string, variant?: string): HTMLElement {
+    const el = document.createElement('span');
+    el.className = variant ? `cr-badge cr-badge--${variant}` : 'cr-badge';
+    el.textContent = text;
+    return el;
+  }
+
+  function initHallOfRealms(boot: RealmsBootstrap): void {
+    const apiBase = boot.apiBase.trim();
+    const isLive = apiBase.length > 0;
+
+    // ── Accessible Tabs with keyboard navigation & hash sync ──
+    const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]'));
+    const panels: Record<string, HTMLElement | null> = {
+      active: document.getElementById('panel-active'),
+      archive: document.getElementById('panel-archive'),
+      'hall-of-fame': document.getElementById('panel-hall-of-fame'),
+    };
+
+    function activateTab(key: string, pushHash = false): void {
+      if (!panels[key]) key = 'active';
+      tabs.forEach((btn) => {
+        const selected = btn.dataset.tab === key;
+        btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+        btn.tabIndex = selected ? 0 : -1;
+      });
+      Object.entries(panels).forEach(([k, panel]) => {
+        if (panel) panel.hidden = k !== key;
+      });
+      if (pushHash && window.location.hash !== `#${key}`) {
+        history.replaceState(null, '', `#${key}`);
+      }
+    }
+
+    tabs.forEach((btn, idx) => {
+      btn.addEventListener('click', () => activateTab(btn.dataset.tab ?? 'active', true));
+      btn.addEventListener('keydown', (e) => {
+        let nextIdx = idx;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabs.length - 1;
+        else return;
+        e.preventDefault();
+        const target = tabs[nextIdx];
+        target.focus();
+        activateTab(target.dataset.tab ?? 'active', true);
+      });
+    });
+
+    const initialHash = window.location.hash.replace(/^#/, '');
+    if (initialHash && panels[initialHash]) {
+      activateTab(initialHash, false);
+    }
+
+    // ── State ──
+    let currentAtlas: RealmAtlasResponse = boot.previewAtlas;
+    let activeFilter: 'all' | 'player' | 'npc' | 'open' = 'all';
+    let activeSearch = '';
+    let activeSort: 'rank' | 'power' | 'settlements' | 'members' = 'rank';
+
+    let campaigns: CampaignArchiveRecord[] =
+      boot.staticCampaigns.length > 0 ? [...boot.staticCampaigns] : [...boot.previewCampaigns];
+    let selectedCampaignId = campaigns[0]?.realmId ?? '';
+
+    let hofEntries: HallOfFameEntry[] = [...boot.previewHof.entries];
+    let hofSearch = '';
+    let hofSort: 'winner' | 'top3' | 'top10' | 'campaigns' = 'winner';
+
+    // ── DOM handles ──
+    const modeBanner = document.querySelector<HTMLElement>('[data-mode-banner]');
+    const modePill = document.querySelector<HTMLElement>('[data-mode-pill]');
+    const modeText = document.querySelector<HTMLElement>('[data-mode-text]');
+
+    const realmNameEl = document.querySelector<HTMLElement>('[data-active-realm-name]');
+    const realmBadgesEl = document.querySelector<HTMLElement>('[data-active-realm-badges]');
+    const realmSelectEl = document.querySelector<HTMLSelectElement>('[data-realm-select]');
+    const inspectAtlasLink = document.querySelector<HTMLAnchorElement>('[data-inspect-atlas-link]');
+    const leaderboardBody = document.querySelector<HTMLElement>('[data-leaderboard-body]');
+
+    const filterBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-clan-filter]'));
+    const clanSearchInput = document.querySelector<HTMLInputElement>('[data-clan-search]');
+    const clanSortSelect = document.querySelector<HTMLSelectElement>('[data-clan-sort]');
+
+    const archiveNoteEl = document.querySelector<HTMLElement>('[data-archive-note]');
+    const archiveListEl = document.querySelector<HTMLElement>('[data-archive-list]');
+    const archiveDetailEl = document.querySelector<HTMLElement>('[data-archive-detail]');
+
+    const hofNoteEl = document.querySelector<HTMLElement>('[data-hof-note]');
+    const hofSearchInput = document.querySelector<HTMLInputElement>('[data-hof-search]');
+    const hofSortSelect = document.querySelector<HTMLSelectElement>('[data-hof-sort]');
+    const hofBody = document.querySelector<HTMLElement>('[data-hof-body]');
+
+    // ── Active Realm Leaderboard Rendering ──
+    function renderActiveHeader(): void {
+      if (realmNameEl) realmNameEl.textContent = currentAtlas.realmName;
+      if (realmBadgesEl) {
+        realmBadgesEl.innerHTML = '';
+        realmBadgesEl.append(
+          createBadge(currentAtlas.phase ?? 'ACTIVE', 'open'),
+          createBadge(`Speed ${currentAtlas.speed ?? 1}×`),
+          createBadge(`Resources ${currentAtlas.resourceMultiplier ?? 1}×`),
+          createBadge(currentAtlas.breakable === false ? 'Protected' : 'Breakable'),
+        );
+        if (currentAtlas.activeSieges.length > 0) {
+          realmBadgesEl.append(
+            createBadge(
+              `${currentAtlas.activeSieges.length} Active Siege${currentAtlas.activeSieges.length === 1 ? '' : 's'}`,
+              'siege',
+            ),
+          );
+        }
+      }
+      if (inspectAtlasLink) {
+        inspectAtlasLink.href =
+          isLive && !currentAtlas.isPreview
+            ? `/atlas/?realm=${encodeURIComponent(currentAtlas.realmId)}`
+            : '/atlas/';
+      }
+    }
+
+    function renderLeaderboard(): void {
+      if (!leaderboardBody) return;
+      const diploCounts = new Map<string, { allies: number; enemies: number }>();
+      for (const edge of currentAtlas.diplomacy) {
+        for (const id of [edge.fromClanId, edge.toClanId]) {
+          const cur = diploCounts.get(id) ?? { allies: 0, enemies: 0 };
+          if (edge.relation === 'ALLY') cur.allies++;
+          else if (edge.relation === 'ENEMY') cur.enemies++;
+          diploCounts.set(id, cur);
+        }
+      }
+
+      const query = activeSearch.trim().toLowerCase();
+      let list = currentAtlas.leaderboard.filter((c) => {
+        if (activeFilter === 'player' && c.npcControlled) return false;
+        if (activeFilter === 'npc' && !c.npcControlled) return false;
+        if (activeFilter === 'open' && (c.npcControlled || !c.openToJoin)) return false;
+        if (query && !c.clanName.toLowerCase().includes(query)) return false;
+        return true;
+      });
+
+      list = [...list].sort((a, b) => {
+        if (activeSort === 'power') return b.rollingPower - a.rollingPower || a.rank - b.rank;
+        if (activeSort === 'settlements') {
+          return b.strongholds + b.outposts - (a.strongholds + a.outposts) || a.rank - b.rank;
+        }
+        if (activeSort === 'members') return b.memberCount - a.memberCount || a.rank - b.rank;
+        return a.rank - b.rank;
+      });
+
+      leaderboardBody.innerHTML = '';
+
+      if (list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 9;
+        td.style.textAlign = 'center';
+        td.style.padding = '2rem 1rem';
+        td.className = 'muted';
+        td.textContent = 'No clans match the current filter.';
+        tr.appendChild(td);
+        leaderboardBody.appendChild(tr);
+        return;
+      }
+
+      for (const clan of list) {
+        const tr = document.createElement('tr');
+
+        const tdRank = document.createElement('td');
+        tdRank.dataset.label = 'Rank';
+        const rankBadge = document.createElement('span');
+        rankBadge.className = clan.rank <= 3 ? `cr-rank-num cr-rank-num--${clan.rank}` : 'cr-rank-num';
+        rankBadge.textContent = `#${clan.rank}`;
+        tdRank.appendChild(rankBadge);
+
+        const tdClan = document.createElement('td');
+        tdClan.dataset.label = 'Clan';
+        tdClan.dataset.primary = 'true';
+        const cell = document.createElement('div');
+        cell.className = 'cr-clan-cell';
+        cell.appendChild(createCrest(clan.symbolId, clan.clanName));
+        const meta = document.createElement('div');
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'cr-clan-cell__name';
+        nameDiv.textContent = clan.clanName;
+        const badgesDiv = document.createElement('div');
+        badgesDiv.className = 'cr-clan-cell__badges';
+        badgesDiv.appendChild(createBadge(clan.npcControlled ? 'NPC' : 'Player', clan.npcControlled ? 'npc' : 'player'));
+        if (clan.openToJoin && !clan.npcControlled) badgesDiv.appendChild(createBadge('Open', 'open'));
+        if (clan.underSiege) badgesDiv.appendChild(createBadge('Under Siege', 'siege'));
+        meta.append(nameDiv, badgesDiv);
+        cell.appendChild(meta);
+        tdClan.appendChild(cell);
+
+        const tdTier = document.createElement('td');
+        tdTier.dataset.label = 'Tier';
+        tdTier.textContent = `Tier ${clan.tier} · ${settlementTierLabel(clan.tier)}`;
+
+        const tdScore = document.createElement('td');
+        tdScore.dataset.label = 'Score';
+        tdScore.className = 'is-num cr-score-val';
+        tdScore.textContent = formatNumber(clan.score);
+
+        const tdPower = document.createElement('td');
+        tdPower.dataset.label = 'Rolling Power';
+        tdPower.className = 'is-num';
+        tdPower.textContent = formatNumber(clan.rollingPower);
+
+        const tdNodes = document.createElement('td');
+        tdNodes.dataset.label = 'Settlements';
+        tdNodes.textContent = `${clan.strongholds} SH · ${clan.outposts} OP`;
+
+        const tdMembers = document.createElement('td');
+        tdMembers.dataset.label = 'Roster';
+        tdMembers.className = 'is-num';
+        tdMembers.textContent = `${clan.memberCount}/${clan.maxMembers}`;
+
+        const tdDiplo = document.createElement('td');
+        tdDiplo.dataset.label = 'Diplomacy';
+        const diploWrap = document.createElement('div');
+        diploWrap.className = 'cr-diplo-summary';
+        const counts = diploCounts.get(clan.clanId) ?? { allies: 0, enemies: 0 };
+        if (counts.allies > 0) {
+          diploWrap.appendChild(createBadge(`${counts.allies} ${counts.allies === 1 ? 'Ally' : 'Allies'}`, 'ally'));
+        }
+        if (counts.enemies > 0) {
+          diploWrap.appendChild(createBadge(`${counts.enemies} ${counts.enemies === 1 ? 'Enemy' : 'Enemies'}`, 'enemy'));
+        }
+        if (counts.allies === 0 && counts.enemies === 0) {
+          const neutral = document.createElement('span');
+          neutral.className = 'muted';
+          neutral.style.fontSize = '0.82rem';
+          neutral.textContent = 'Neutral';
+          diploWrap.appendChild(neutral);
+        }
+        tdDiplo.appendChild(diploWrap);
+
+        const tdAtlas = document.createElement('td');
+        tdAtlas.dataset.label = 'Atlas';
+        const link = document.createElement('a');
+        link.className = 'cr-inline-link';
+        const params = new URLSearchParams();
+        if (isLive && !currentAtlas.isPreview) params.set('realm', currentAtlas.realmId);
+        params.set('clan', clan.clanId);
+        link.href = `/atlas/?${params.toString()}`;
+        link.textContent = 'Locate →';
+        tdAtlas.appendChild(link);
+
+        tr.append(tdRank, tdClan, tdTier, tdScore, tdPower, tdNodes, tdMembers, tdDiplo, tdAtlas);
+        leaderboardBody.appendChild(tr);
+      }
+    }
+
+    filterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeFilter = (btn.dataset.clanFilter as typeof activeFilter) ?? 'all';
+        filterBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        renderLeaderboard();
+      });
+    });
+
+    clanSearchInput?.addEventListener('input', () => {
+      activeSearch = clanSearchInput.value;
+      renderLeaderboard();
+    });
+
+    clanSortSelect?.addEventListener('change', () => {
+      activeSort = (clanSortSelect.value as typeof activeSort) ?? 'rank';
+      renderLeaderboard();
+    });
+
+    // ── Past Campaigns Archive Viewer ──
+    function renderArchiveList(): void {
+      if (!archiveListEl) return;
+      archiveListEl.innerHTML = '';
+      for (const camp of campaigns) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = camp.realmId === selectedCampaignId ? 'cr-campaign-btn is-active' : 'cr-campaign-btn';
+        btn.dataset.campaignId = camp.realmId;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'cr-campaign-btn__name';
+        nameSpan.textContent = camp.realmName;
+
+        const metaSpan = document.createElement('span');
+        metaSpan.className = 'cr-campaign-btn__meta';
+        if (camp.isPreview) {
+          metaSpan.textContent = 'Sample archive layout';
+        } else {
+          const closedLabel = camp.closedAtMs > 0 ? formatEpochDate(camp.closedAtMs) : 'Sealed';
+          metaSpan.textContent = `${closedLabel} · ${camp.standings.length} clans`;
+        }
+
+        btn.append(nameSpan, metaSpan);
+        btn.addEventListener('click', () => {
+          selectedCampaignId = camp.realmId;
+          renderArchiveList();
+          void selectAndRenderCampaign(camp);
+        });
+        archiveListEl.appendChild(btn);
+      }
+    }
+
+    async function selectAndRenderCampaign(camp: CampaignArchiveRecord): Promise<void> {
+      let full = camp;
+      if (isLive && !camp.isPreview && camp.standings.length === 0) {
+        const loaded = await fetchJsonSafe<CampaignArchiveRecord>(campaignDetailUrl(apiBase, camp.realmId));
+        if (loaded && loaded.realmId) {
+          full = { ...camp, ...loaded, isPreview: false };
+          campaigns = campaigns.map((c) => (c.realmId === full.realmId ? full : c));
+        }
+      }
+      renderArchiveDetail(full);
+    }
+
+    function renderArchiveDetail(camp: CampaignArchiveRecord): void {
+      if (!archiveDetailEl) return;
+      archiveDetailEl.innerHTML = '';
+
+      const head = document.createElement('div');
+      head.className = 'cr-chronicle__head';
+
+      const titleWrap = document.createElement('div');
+      const h2 = document.createElement('h2');
+      h2.textContent = camp.realmName;
+      const sub = document.createElement('p');
+      sub.className = 'muted';
+      sub.style.margin = '0';
+      sub.style.fontSize = '0.86rem';
+      if (camp.isPreview) {
+        sub.textContent =
+          'Interactive sample preview — real campaign timestamps and final rosters appear here once a realm concludes.';
+      } else if (camp.startedAtMs > 0 && camp.closedAtMs > camp.startedAtMs) {
+        sub.textContent = `${formatEpochDate(camp.startedAtMs)} – ${formatEpochDate(camp.closedAtMs)} (${formatDurationCompact(camp.closedAtMs - camp.startedAtMs)})`;
+      } else {
+        sub.textContent = `Sealed campaign chronicle · ${camp.standings.length} ranked clans`;
+      }
+      titleWrap.append(h2, sub);
+
+      const rules = document.createElement('div');
+      rules.className = 'cr-rules-row';
+      if (camp.isPreview) rules.appendChild(createBadge('Sample Preview', 'parchment'));
+      rules.appendChild(createBadge(`Rules v${camp.rulesVersion}`));
+      if (typeof camp.speed === 'number') rules.appendChild(createBadge(`Speed ${camp.speed}×`));
+      if (typeof camp.resourceMultiplier === 'number') {
+        rules.appendChild(createBadge(`Resources ${camp.resourceMultiplier}×`));
+      }
+      if (typeof camp.breakable === 'boolean') {
+        rules.appendChild(createBadge(camp.breakable ? 'Breakable' : 'Protected'));
+      }
+      head.append(titleWrap, rules);
+      archiveDetailEl.appendChild(head);
+
+      // Podium
+      if (camp.standings.length > 0) {
+        const podium = document.createElement('div');
+        podium.className = 'cr-podium';
+        for (const s of camp.standings.slice(0, 3)) {
+          const card = document.createElement('article');
+          card.className = s.rank === 1 ? 'cr-podium-card cr-podium-card--1' : 'cr-podium-card';
+
+          const top = document.createElement('div');
+          top.className = 'cr-podium-card__top';
+          const rankEl = document.createElement('span');
+          rankEl.className = `cr-rank-num cr-rank-num--${s.rank}`;
+          rankEl.textContent = `#${s.rank}`;
+          const info = document.createElement('div');
+          const nameH3 = document.createElement('h3');
+          nameH3.className = 'cr-podium-card__name';
+          nameH3.textContent = s.clanName;
+          const scoreEl = document.createElement('span');
+          scoreEl.className = 'cr-podium-card__score';
+          scoreEl.textContent = `${formatNumber(s.score)} pts`;
+          info.append(nameH3, scoreEl);
+          top.append(rankEl, createCrest(s.symbolId, s.clanName), info);
+          card.appendChild(top);
+
+          if (s.npcControlled) {
+            const npc = createBadge('NPC Clan', 'npc');
+            npc.style.width = 'fit-content';
+            card.appendChild(npc);
+          } else if (s.memberNames.length > 0) {
+            const rosterP = document.createElement('p');
+            rosterP.className = 'muted';
+            rosterP.style.margin = '0';
+            rosterP.style.fontSize = '0.78rem';
+            rosterP.textContent = `Roster: ${s.memberNames.join(', ')}`;
+            card.appendChild(rosterP);
+          }
+
+          if (s.highlights.length > 0) {
+            const ul = document.createElement('ul');
+            ul.className = 'cr-podium-card__highlights';
+            for (const h of s.highlights) {
+              const li = document.createElement('li');
+              li.textContent = h;
+              ul.appendChild(li);
+            }
+            card.appendChild(ul);
+          }
+
+          podium.appendChild(card);
+        }
+        archiveDetailEl.appendChild(podium);
+      }
+
+      // Final Map Record
+      if (camp.hasOverview) {
+        const fig = document.createElement('figure');
+        fig.className = 'cr-chronicle-map';
+        fig.style.margin = '0';
+
+        const mapHead = document.createElement('div');
+        mapHead.className = 'cr-chronicle-map__head';
+        const strong = document.createElement('strong');
+        strong.textContent = 'Final Realm Cartography';
+        const locCount = document.createElement('span');
+        locCount.className = 'muted';
+        locCount.textContent = `${camp.publicLocations.length} recorded settlements`;
+        mapHead.append(strong, locCount);
+
+        const stage = document.createElement('div');
+        stage.className = 'cr-chronicle-map__stage';
+
+        const img = document.createElement('img');
+        img.className = 'cr-chronicle-map__img';
+        img.width = REALM_MAP_GRID.overviewWidth;
+        img.height = REALM_MAP_GRID.overviewHeight;
+        img.loading = 'lazy';
+        img.alt = `Final cartography overview for ${camp.realmName}`;
+        img.src = camp.isPreview || !isLive ? PREVIEW_OVERVIEW_IMAGE : campaignOverviewUrl(apiBase, camp.realmId);
+        stage.appendChild(img);
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('class', 'cr-chronicle-map__overlay');
+        svg.setAttribute('viewBox', `0 0 ${REALM_MAP_GRID.overviewWidth} ${REALM_MAP_GRID.overviewHeight}`);
+        svg.setAttribute('aria-label', 'Recorded settlement markers');
+
+        const activeReadout = document.createElement('span');
+        activeReadout.textContent = 'Select or hover any beacon to inspect recorded holdings.';
+
+        const allOuters: SVGCircleElement[] = [];
+
+        for (const loc of camp.publicLocations) {
+          const cx = (loc.x - REALM_MAP_GRID.minBlockX) / REALM_MAP_GRID.overviewBlocksPerPx;
+          const cy = (loc.z - REALM_MAP_GRID.minBlockZ) / REALM_MAP_GRID.overviewBlocksPerPx;
+          const isStronghold = loc.type === 'STRONGHOLD';
+
+          const g = document.createElementNS(svgNS, 'g');
+          g.setAttribute('transform', `translate(${cx}, ${cy})`);
+          g.style.cursor = 'pointer';
+
+          const title = document.createElementNS(svgNS, 'title');
+          const summary = `${loc.name} — ${loc.ownerClanName} (${isStronghold ? 'Stronghold' : 'Outpost'} Tier ${loc.tier}) at X:${loc.x}, Z:${loc.z}`;
+          title.textContent = summary;
+
+          const outer = document.createElementNS(svgNS, 'circle');
+          outer.setAttribute('r', isStronghold ? '14' : '9');
+          outer.setAttribute('fill', isStronghold ? '#120b07' : '#2e2016');
+          outer.setAttribute('stroke', isStronghold ? '#fce3a2' : '#be914d');
+          outer.setAttribute('stroke-width', isStronghold ? '3.5' : '2.5');
+          outer.dataset.defaultStroke = isStronghold ? '#fce3a2' : '#be914d';
+          allOuters.push(outer);
+
+          const inner = document.createElementNS(svgNS, 'circle');
+          inner.setAttribute('r', isStronghold ? '5' : '3.5');
+          inner.setAttribute('fill', isStronghold ? '#e8c26d' : '#cbb48a');
+
+          g.append(title, outer, inner);
+          const showLoc = () => {
+            allOuters.forEach((c) => c.setAttribute('stroke', c.dataset.defaultStroke ?? '#be914d'));
+            outer.setAttribute('stroke', '#95d175');
+            activeReadout.textContent = summary;
+          };
+          g.addEventListener('mouseenter', showLoc);
+          g.addEventListener('click', showLoc);
+          svg.appendChild(g);
+        }
+        stage.appendChild(svg);
+
+        const cap = document.createElement('figcaption');
+        cap.className = 'cr-chronicle-map__caption';
+        const capRight = document.createElement('span');
+        capRight.textContent = 'Public holdings only';
+        cap.append(activeReadout, capRight);
+
+        fig.append(mapHead, stage, cap);
+        archiveDetailEl.appendChild(fig);
+      }
+
+      // Full standings table
+      const wrap = document.createElement('div');
+      wrap.className = 'cr-table-wrap';
+      const table = document.createElement('table');
+      table.className = 'cr-table cr-table--responsive';
+      table.setAttribute('aria-label', 'Campaign final standings');
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      for (const [label, isNum] of [
+        ['Place', false],
+        ['Clan', false],
+        ['Final Score', true],
+        ['Final Roster', false],
+        ['Highlights', false],
+      ] as const) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        if (isNum) th.className = 'is-num';
+        th.textContent = label;
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      for (const s of camp.standings) {
+        const tr = document.createElement('tr');
+        const tdRank = document.createElement('td');
+        tdRank.dataset.label = 'Place';
+        const r = document.createElement('span');
+        r.className = s.rank <= 3 ? `cr-rank-num cr-rank-num--${s.rank}` : 'cr-rank-num';
+        r.textContent = `#${s.rank}`;
+        tdRank.appendChild(r);
+
+        const tdClan = document.createElement('td');
+        tdClan.dataset.label = 'Clan';
+        tdClan.dataset.primary = 'true';
+        const cell = document.createElement('div');
+        cell.className = 'cr-clan-cell';
+        cell.appendChild(createCrest(s.symbolId, s.clanName));
+        const info = document.createElement('div');
+        const nm = document.createElement('div');
+        nm.className = 'cr-clan-cell__name';
+        nm.textContent = s.clanName;
+        const bdg = document.createElement('div');
+        bdg.className = 'cr-clan-cell__badges';
+        bdg.appendChild(createBadge(s.npcControlled ? 'NPC' : 'Player', s.npcControlled ? 'npc' : 'player'));
+        info.append(nm, bdg);
+        cell.appendChild(info);
+        tdClan.appendChild(cell);
+
+        const tdScore = document.createElement('td');
+        tdScore.dataset.label = 'Final Score';
+        tdScore.className = 'is-num cr-score-val';
+        tdScore.textContent = formatNumber(s.score);
+
+        const tdRoster = document.createElement('td');
+        tdRoster.dataset.label = 'Final Roster';
+        tdRoster.textContent = s.npcControlled
+          ? 'Computer-run clan'
+          : s.memberNames.length > 0
+            ? s.memberNames.join(', ')
+            : '—';
+
+        const tdHi = document.createElement('td');
+        tdHi.dataset.label = 'Highlights';
+        tdHi.textContent = s.highlights.length > 0 ? s.highlights.join(' · ') : '—';
+
+        tr.append(tdRank, tdClan, tdScore, tdRoster, tdHi);
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      archiveDetailEl.appendChild(wrap);
+    }
+
+    // ── Hall of Fame Rendering ──
+    function renderHof(): void {
+      if (!hofBody) return;
+      const query = hofSearch.trim().toLowerCase();
+      let list = hofEntries.filter((e) => {
+        if (!query) return true;
+        return (
+          e.playerName.toLowerCase().includes(query) ||
+          (e.equippedTitle ?? '').toLowerCase().includes(query)
+        );
+      });
+
+      list = [...list].sort((a, b) => {
+        if (hofSort === 'top3') return b.medals.top3 - a.medals.top3 || b.medals.winner - a.medals.winner;
+        if (hofSort === 'top10') return b.medals.top10 - a.medals.top10 || b.medals.winner - a.medals.winner;
+        if (hofSort === 'campaigns') return b.campaignsPlayed - a.campaignsPlayed || b.medals.winner - a.medals.winner;
+        return b.medals.winner - a.medals.winner || b.medals.top3 - a.medals.top3 || b.medals.top10 - a.medals.top10;
+      });
+
+      hofBody.innerHTML = '';
+      if (list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 7;
+        td.style.textAlign = 'center';
+        td.style.padding = '2rem 1rem';
+        td.className = 'muted';
+        td.textContent = 'No players match that search.';
+        tr.appendChild(td);
+        hofBody.appendChild(tr);
+        return;
+      }
+
+      list.forEach((entry, i) => {
+        const rank = i + 1;
+        const tr = document.createElement('tr');
+
+        const tdRank = document.createElement('td');
+        tdRank.dataset.label = 'Rank';
+        const rEl = document.createElement('span');
+        rEl.className = rank <= 3 ? `cr-rank-num cr-rank-num--${rank}` : 'cr-rank-num';
+        rEl.textContent = `#${rank}`;
+        tdRank.appendChild(rEl);
+
+        const tdPlayer = document.createElement('td');
+        tdPlayer.dataset.label = 'Player & Title';
+        tdPlayer.dataset.primary = 'true';
+        const pWrap = document.createElement('div');
+        const nm = document.createElement('div');
+        nm.className = 'cr-clan-cell__name';
+        nm.textContent = entry.playerName;
+        pWrap.appendChild(nm);
+        if (entry.equippedTitle) {
+          const ttl = document.createElement('div');
+          ttl.className = titleQualityClass(entry.titleQuality);
+          ttl.style.fontSize = '0.8rem';
+          ttl.style.fontWeight = '600';
+          ttl.textContent = entry.equippedTitle;
+          pWrap.appendChild(ttl);
+        }
+        tdPlayer.appendChild(pWrap);
+
+        const makeMedalTd = (label: string, value: number, accent?: string): HTMLTableCellElement => {
+          const td = document.createElement('td');
+          td.dataset.label = label;
+          td.className = 'is-num';
+          const pill = document.createElement('span');
+          pill.className =
+            value === 0 ? 'cr-medal cr-medal--zero' : accent ? `cr-medal cr-medal--${accent}` : 'cr-medal';
+          pill.textContent = String(value);
+          td.appendChild(pill);
+          return td;
+        };
+
+        const tdCampaigns = document.createElement('td');
+        tdCampaigns.dataset.label = 'Campaigns';
+        tdCampaigns.className = 'is-num';
+        tdCampaigns.textContent = String(entry.campaignsPlayed);
+
+        tr.append(
+          tdRank,
+          tdPlayer,
+          makeMedalTd('Winner', entry.medals.winner, 'winner'),
+          makeMedalTd('Top 3', entry.medals.top3, 'top3'),
+          makeMedalTd('Top 5', entry.medals.top5),
+          makeMedalTd('Top 10', entry.medals.top10),
+          tdCampaigns,
+        );
+        hofBody.appendChild(tr);
+      });
+    }
+
+    hofSearchInput?.addEventListener('input', () => {
+      hofSearch = hofSearchInput.value;
+      renderHof();
+    });
+
+    hofSortSelect?.addEventListener('change', () => {
+      hofSort = (hofSortSelect.value as typeof hofSort) ?? 'winner';
+      renderHof();
+    });
+
+    // Attach initial handlers to server-rendered archive list
+    renderArchiveList();
+    if (campaigns[0]) renderArchiveDetail(campaigns[0]);
+
+    // ── Live Telemetry Hydration (runs ONLY when apiBaseUrl !== '') ──
+    if (!isLive) return;
+
+    void (async () => {
+      const [queryRes, liveCampaignsRes, liveHofRes] = await Promise.all([
+        fetchJsonSafe<ServerQueryResponse>(queryUrl(apiBase)),
+        fetchJsonSafe<CampaignArchiveRecord[] | { campaigns?: CampaignArchiveRecord[] }>(campaignsListUrl(apiBase)),
+        fetchJsonSafe<HallOfFameResponse | HallOfFameEntry[]>(hallOfFameUrl(apiBase)),
+      ]);
+
+      let anyLiveOk = false;
+
+      // 1. Live active realms & leaderboard
+      if (queryRes && Array.isArray(queryRes.realms) && queryRes.realms.length > 0) {
+        anyLiveOk = true;
+        const liveRealms = queryRes.realms.filter((r) => Boolean(r.realmId));
+        if (realmSelectEl && liveRealms.length > 0) {
+          realmSelectEl.innerHTML = '';
+          for (const r of liveRealms) {
+            const opt = document.createElement('option');
+            opt.value = r.realmId ?? '';
+            opt.textContent = `${r.displayName} (${r.phase})`;
+            realmSelectEl.appendChild(opt);
+          }
+          realmSelectEl.hidden = liveRealms.length <= 1;
+
+          const loadRealm = async (realmId: string) => {
+            const atlas = await fetchJsonSafe<RealmAtlasResponse>(realmAtlasUrl(apiBase, realmId));
+            if (atlas && Array.isArray(atlas.leaderboard)) {
+              currentAtlas = { ...atlas, isPreview: false };
+              renderActiveHeader();
+              renderLeaderboard();
+            }
+          };
+
+          realmSelectEl.addEventListener('change', () => {
+            if (realmSelectEl.value) void loadRealm(realmSelectEl.value);
+          });
+
+          const firstActive = liveRealms.find((r) => r.phase === 'ACTIVE') ?? liveRealms[0];
+          if (firstActive?.realmId) {
+            realmSelectEl.value = firstActive.realmId;
+            await loadRealm(firstActive.realmId);
+          }
+        }
+      }
+
+      // 2. Live archived campaigns merged with static archives
+      const liveList = Array.isArray(liveCampaignsRes)
+        ? liveCampaignsRes
+        : liveCampaignsRes && Array.isArray(liveCampaignsRes.campaigns)
+          ? liveCampaignsRes.campaigns
+          : [];
+
+      if (liveList.length > 0) {
+        anyLiveOk = true;
+        const merged = new Map<string, CampaignArchiveRecord>();
+        for (const c of boot.staticCampaigns) merged.set(c.realmId, { ...c, isPreview: false });
+        for (const c of liveList) {
+          if (c && c.realmId) {
+            merged.set(c.realmId, {
+              ...c,
+              standings: Array.isArray(c.standings) ? c.standings : [],
+              publicLocations: Array.isArray(c.publicLocations) ? c.publicLocations : [],
+              isPreview: false,
+            });
+          }
+        }
+        campaigns = Array.from(merged.values()).sort((a, b) => b.closedAtMs - a.closedAtMs);
+        selectedCampaignId = campaigns[0].realmId;
+        if (archiveNoteEl) {
+          archiveNoteEl.textContent = 'Permanent records of concluded realms, sealed when each campaign ends.';
+        }
+        renderArchiveList();
+        await selectAndRenderCampaign(campaigns[0]);
+      }
+
+      // 3. Live Hall of Fame
+      const liveHofList = Array.isArray(liveHofRes)
+        ? liveHofRes
+        : liveHofRes && Array.isArray(liveHofRes.entries)
+          ? liveHofRes.entries
+          : null;
+      if (liveHofList) {
+        anyLiveOk = true;
+        hofEntries = liveHofList;
+        if (hofNoteEl) {
+          hofNoteEl.textContent =
+            liveHofList.length > 0
+              ? 'Medals earned across every concluded public campaign.'
+              : 'No concluded public campaigns recorded yet. Medals will appear here once the first season finishes.';
+        }
+        renderHof();
+      }
+
+      if (modeBanner && modePill && modeText) {
+        if (anyLiveOk) {
+          modeBanner.classList.add('cr-preview-banner--live');
+          modePill.textContent = 'Live Telemetry';
+          modeText.textContent = `Connected to ${queryRes?.serverName ?? 'Contested Realms'} live companion telemetry.`;
+        } else {
+          modeBanner.classList.remove('cr-preview-banner--live');
+          modePill.textContent = 'Telemetry Offline';
+          modeText.textContent =
+            'Live telemetry did not respond. Showing interactive sample layout until the server reconnects.';
+        }
+      }
+    })();
+  }
+</script>

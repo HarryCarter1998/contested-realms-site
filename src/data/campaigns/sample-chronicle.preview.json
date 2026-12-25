@@ -1,0 +1,143 @@
+{
+  "version": 2,
+  "realmId": "preview-chronicle-01",
+  "realmName": "Sample Chronicle (Archive Preview)",
+  "startedAtMs": 0,
+  "closedAtMs": 0,
+  "rulesVersion": 2,
+  "speed": 1,
+  "resourceMultiplier": 1,
+  "breakable": true,
+  "hasOverview": true,
+  "isPreview": true,
+  "standings": [
+    {
+      "rank": 1,
+      "clanId": "preview-ironhearth",
+      "clanName": "Ironhearth Watch",
+      "symbolId": "ClanSymbol_0",
+      "score": 18420,
+      "npcControlled": false,
+      "memberIds": ["preview-player-1", "preview-player-3", "preview-player-5"],
+      "memberNames": ["Example Commander A", "Example Architect C", "Example Mason E"],
+      "highlights": [
+        "Raised stronghold to Tier 4 City",
+        "Repelled 3 sieges in the Heartlands",
+        "Linked all 3 settlements by Stone Highway"
+      ]
+    },
+    {
+      "rank": 2,
+      "clanId": "preview-sunspire",
+      "clanName": "Sunspire Compact",
+      "symbolId": "ClanSymbol_4",
+      "score": 15190,
+      "npcControlled": false,
+      "memberIds": ["preview-player-2", "preview-player-4"],
+      "memberNames": ["Example Commander B", "Example Warden D"],
+      "highlights": [
+        "Captured 2 outposts across the northwest desert",
+        "Delivered 18 caravan hauls"
+      ]
+    },
+    {
+      "rank": 3,
+      "clanId": "preview-frostmarch",
+      "clanName": "Frostmarch Guild",
+      "symbolId": "ClanSymbol_1",
+      "score": 12740,
+      "npcControlled": false,
+      "memberIds": ["preview-player-6"],
+      "memberNames": ["Example Scout F"],
+      "highlights": [
+        "Held all 3 northern tundra crossings to campaign close",
+        "Built Tier 3 Curtain Walls around Frostmarch Hold"
+      ]
+    },
+    {
+      "rank": 4,
+      "clanId": "preview-cinderfall",
+      "clanName": "Cinderfall Host",
+      "symbolId": "ClanSymbol_6",
+      "score": 10310,
+      "npcControlled": true,
+      "memberIds": [],
+      "memberNames": [],
+      "highlights": [
+        "Controlled the southeast Autumn Plains",
+        "Contested Riverford Bastion during the final week"
+      ]
+    },
+    {
+      "rank": 5,
+      "clanId": "preview-thornwood",
+      "clanName": "Thornwood League",
+      "symbolId": "ClanSymbol_2",
+      "score": 7680,
+      "npcControlled": false,
+      "memberIds": [],
+      "memberNames": [],
+      "highlights": [
+        "Fortified the southwest jungle headland"
+      ]
+    }
+  ],
+  "publicLocations": [
+    {
+      "type": "STRONGHOLD",
+      "name": "Ironhearth Keep",
+      "ownerClanName": "Ironhearth Watch",
+      "x": -120,
+      "z": -760,
+      "tier": 4
+    },
+    {
+      "type": "OUTPOST",
+      "name": "Riverford Bastion",
+      "ownerClanName": "Ironhearth Watch",
+      "x": 120,
+      "z": 380,
+      "tier": 3
+    },
+    {
+      "type": "STRONGHOLD",
+      "name": "Sunspire Citadel",
+      "ownerClanName": "Sunspire Compact",
+      "x": -1180,
+      "z": -680,
+      "tier": 3
+    },
+    {
+      "type": "OUTPOST",
+      "name": "Dune Gate",
+      "ownerClanName": "Sunspire Compact",
+      "x": -640,
+      "z": -1040,
+      "tier": 2
+    },
+    {
+      "type": "STRONGHOLD",
+      "name": "Frostmarch Hold",
+      "ownerClanName": "Frostmarch Guild",
+      "x": 1040,
+      "z": -960,
+      "tier": 3
+    },
+    {
+      "type": "STRONGHOLD",
+      "name": "Cinderfall Keep",
+      "ownerClanName": "Cinderfall Host",
+      "x": 1120,
+      "z": 620,
+      "tier": 3
+    },
+    {
+      "type": "STRONGHOLD",
+      "name": "Thornwood Hall",
+      "ownerClanName": "Thornwood League",
+      "x": -1420,
+      "z": 560,
+      "tier": 2
+    }
+  ]
+}
